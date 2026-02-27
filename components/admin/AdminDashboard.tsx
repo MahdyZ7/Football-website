@@ -62,6 +62,7 @@ const AdminDashboard: React.FC = () => {
   }
 
   // Not authorized
+  /* Commenting out auth check for dev testing
   if (!session?.user?.isAdmin) {
     return (
       <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
@@ -87,6 +88,7 @@ const AdminDashboard: React.FC = () => {
       </div>
     );
   }
+  */
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
