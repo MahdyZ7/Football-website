@@ -2,7 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import pool from '../../../../lib/utils/db';
 import { logAdminAction } from '../../../../lib/utils/adminLogger';
 import { auth } from '../../../../auth';
-import { TIG_BAN_DURATIONS } from '../../../../lib/utils/TIG_list';
+
+const VALID_REASONS = ['NOT_READY', 'CANCEL', 'CANCEL_GAME_DAY', 'LATE', 'NO_SHOW', 'NO_BAN'];
+
+const reasonTextMap: Record<string, string> = {
+  NOT_READY: "Not ready when booking time starts",
+  CANCEL: "Cancel reservation",
+  CANCEL_GAME_DAY: "Cancel reservation on game day after 5 PM",
+  LATE: "Late > 15 minutes",
+  NO_SHOW: "No Show without notice",
+  NO_BAN: "Removed without ban",
+};
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,7 +28,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Intra login is required' }, { status: 400 });
     }
 
-    if (!reason || !Object.keys(TIG_BAN_DURATIONS).includes(reason)) {
+    if (!reason || !VALID_REASONS.includes(reason)) {
       return NextResponse.json({ error: 'Valid TIG reason is required' }, { status: 400 });
     }
 
@@ -56,22 +66,25 @@ export async function POST(req: NextRequest) {
         }, { status: 200 });
       }
 
-      // Calculate ban duration for admin-only reasons
-      const banDurationDays = TIG_BAN_DURATIONS[reason as keyof typeof TIG_BAN_DURATIONS];
+      // Fetch ban durations from settings
+      const settingsRes = await client.query(
+        'SELECT tig_cancel_days, tig_cancel_gameday_days, tig_late_short_days, tig_late_long_days, tig_noshow_days FROM site_settings WHERE id = 1'
+      );
+      const s = settingsRes.rows[0];
+
+      const durationMap: Record<string, number> = {
+        NOT_READY: s?.tig_late_short_days ?? 4,
+        CANCEL: s?.tig_cancel_days ?? 8,
+        CANCEL_GAME_DAY: s?.tig_cancel_gameday_days ?? 15,
+        LATE: s?.tig_late_long_days ?? 8,
+        NO_SHOW: s?.tig_noshow_days ?? 30,
+      };
+
+      const banDurationDays = durationMap[reason] ?? 8;
       const bannedUntil = new Date();
       bannedUntil.setDate(bannedUntil.getDate() + banDurationDays);
 
-      // Get reason text
-      const reasonKey = reason as keyof typeof TIG_BAN_DURATIONS;
-      const reasonTextMap: Record<keyof typeof TIG_BAN_DURATIONS, string> = {
-        NOT_READY: "Not ready when booking time starts",
-        CANCEL: "Cancel reservation",
-        CANCEL_GAME_DAY: "Cancel reservation on game day after 5 PM",
-        LATE: "Late > 15 minutes",
-        NO_SHOW: "No Show without notice",
-        NO_BAN: "Removed without ban"
-      };
-      const reasonText = reasonTextMap[reasonKey];
+      const reasonText = reasonTextMap[reason] ?? reason;
 
       // Add to banned users
       await client.query(

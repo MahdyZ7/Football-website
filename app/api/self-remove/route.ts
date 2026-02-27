@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import pool from "../../../lib/utils/db";
 import { auth } from "../../../auth";
 import { logAdminAction } from "../../../lib/utils/adminLogger";
-import { TIG_BAN_DURATIONS } from "../../../lib/utils/TIG_list";
-import { calculateCancelBanDuration } from "../../../lib/utils/TIG_list";
+import { isGameDay } from "../../../lib/utils/allowed_times";
 
 export async function POST(req: NextRequest) {
   try {
@@ -69,15 +68,33 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Invalid removal reason for self-removal" }, { status: 400 });
       }
 
-      // Calculate ban duration based on timing
-      const banDurationDays = calculateCancelBanDuration();
+      // Fetch ban durations from settings
+      const settingsRes = await client.query(
+        'SELECT tig_cancel_days, tig_cancel_gameday_days FROM site_settings WHERE id = 1'
+      );
+      const s = settingsRes.rows[0];
+      const cancelDays: number = s?.tig_cancel_days ?? 8;
+      const cancelGameDayDays: number = s?.tig_cancel_gameday_days ?? 15;
+
+      // Calculate ban duration based on timing (same logic as calculateCancelBanDuration)
+      const hour = now.getHours();
+      const timeZoneOffset = 4;
+      const adjustedHour = (hour + timeZoneOffset) % 24;
+      const isAfter5PM = adjustedHour >= 17;
+
+      let banDurationDays: number;
+      let reasonText: string;
+
+      if (isGameDay() && isAfter5PM) {
+        banDurationDays = cancelGameDayDays;
+        reasonText = "Cancel reservation on game day after 5 PM";
+      } else {
+        banDurationDays = cancelDays;
+        reasonText = "Cancel reservation";
+      }
+
       const bannedUntil = new Date();
       bannedUntil.setDate(bannedUntil.getDate() + banDurationDays);
-
-      // Determine reason text based on when cancellation happened
-      const reasonText = banDurationDays === TIG_BAN_DURATIONS.CANCEL_GAME_DAY
-        ? "Cancel reservation on game day after 5 PM"
-        : "Cancel reservation";
 
       // Remove player from registered list
       await client.query("DELETE FROM players WHERE intra = $1", [intra]);

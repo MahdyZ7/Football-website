@@ -1,10 +1,10 @@
 import React from 'react';
+import { useSiteSettings } from '../../hooks/useSiteSettings';
+import { DEFAULT_SETTINGS } from '../../types/settings';
 
-/**
- * BanRulesTable Component
- * Single Responsibility: Display TIG ban rules in a table format
- */
 export function BanRulesTable() {
+  const { data: settings = DEFAULT_SETTINGS } = useSiteSettings();
+
   return (
     <div
       className="max-w-4xl mx-auto mb-12 rounded-lg shadow-md overflow-hidden"
@@ -33,23 +33,23 @@ export function BanRulesTable() {
                 Cancel reservation
               </td>
               <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>
-                One week (or Two weeks if on game day after 5 PM)
+                {settings.tig_cancel_days} days (or {settings.tig_cancel_gameday_days} days if on game day after 5 PM)
               </td>
             </tr>
             <tr className="border-b" style={{ borderColor: 'var(--border-color)' }}>
               <td className="px-4 py-3 font-medium" style={{ color: 'var(--text-primary)' }}>
-                Not ready when booking time starts
+                Not ready when booking time starts (&lt; 15 mins late)
               </td>
               <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>
-                Half a week
+                {settings.tig_late_short_days} days
               </td>
             </tr>
             <tr className="border-b" style={{ borderColor: 'var(--border-color)' }}>
               <td className="px-4 py-3 font-medium" style={{ color: 'var(--text-primary)' }}>
-                Late {">"} 15 minutes
+                Late &gt; 15 minutes
               </td>
               <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>
-                One week
+                {settings.tig_late_long_days} days
               </td>
             </tr>
             <tr>
@@ -57,7 +57,7 @@ export function BanRulesTable() {
                 No Show without notice
               </td>
               <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>
-                Four weeks
+                {settings.tig_noshow_days} days
               </td>
             </tr>
           </tbody>

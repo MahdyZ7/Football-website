@@ -31,8 +31,33 @@ async function handlePost(req: NextRequest) {
     return NextResponse.json({ error: "Authentication required. Please sign in to register." }, { status: 401 });
   }
 
-  if (!allowed_times()) {
-    return NextResponse.json({ error: "Registration is not allowed at this time." }, { status: 403 });
+  // Check registration open/closed via settings
+  {
+    const settingsClient = await pool.connect();
+    try {
+      const settingsResult = await settingsClient.query(
+        'SELECT registration_open_hour, registration_close_hour, registration_closed FROM site_settings WHERE id = 1'
+      );
+      const s = settingsResult.rows[0];
+      if (s?.registration_closed) {
+        return NextResponse.json({ error: "Registration is currently closed." }, { status: 403 });
+      }
+      const openHour: number = s?.registration_open_hour ?? 12;
+      const closeHour: number = s?.registration_close_hour ?? 22;
+      const now = new Date();
+      const day = now.getDay();
+      const hour = now.getHours() + 4;
+      const isAllowed =
+        (day === 0 && hour >= openHour) ||
+        (day === 1 && hour <= closeHour) ||
+        (day === 3 && hour >= openHour) ||
+        (day === 4 && hour <= closeHour);
+      if (!isAllowed) {
+        return NextResponse.json({ error: "Registration is not allowed at this time." }, { status: 403 });
+      }
+    } finally {
+      settingsClient.release();
+    }
   }
   const json = await req.json();
   const user = json as User;
@@ -59,7 +84,7 @@ async function handlePost(req: NextRequest) {
 // Basic validation against SQL injection and XSS patterns
 const dangerousPattern = /('|--|;|\/\*|\*\/|<|>|script|select|insert|update|delete|drop|union|exec|xp_)/i;
 if (dangerousPattern.test(user.intra) || (user.name && dangerousPattern.test(user.name))) {
-	return NextResponse.json({ error: "Invalid characters detected in input" }, { status: 400 });
+        return NextResponse.json({ error: "Invalid characters detected in input" }, { status: 400 });
 }
 
   const result = await registerUser(user, session.user.id);
@@ -161,7 +186,11 @@ async function registerUser(user: User, userId: string) {
 
     // Count only non-banned players toward the limit
     const activePlayers = rows.filter(row => !row.is_banned);
-    if (player_limit_reached(activePlayers.length)) {
+
+    // Get max_players from settings
+    const settingsRes = await client.query('SELECT max_players FROM site_settings WHERE id = 1');
+    const maxPlayers: number = settingsRes.rows[0]?.max_players ?? 40;
+    if (activePlayers.length >= maxPlayers) {
       return { error: "Player limit reached", status: 403 };
     }
 

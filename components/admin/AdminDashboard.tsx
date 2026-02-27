@@ -13,8 +13,10 @@ import AdminBannedUsers from './AdminBannedUsers';
 import AdminFeedback from './AdminFeedback';
 import AdminTournamentVotes from './AdminTournamentVotes';
 import AdminLogsTab from './AdminLogs';
+import AdminSettings from './AdminSettings';
+import AdminRestorePoints from './AdminRestorePoints';
 
-type TabKey = 'users' | 'banned' | 'feedback' | 'votes' | 'logs';
+type TabKey = 'users' | 'banned' | 'feedback' | 'votes' | 'logs' | 'settings' | 'restore';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'users', label: 'Users' },
@@ -22,6 +24,8 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'feedback', label: 'Feedback' },
   { key: 'votes', label: 'Votes' },
   { key: 'logs', label: 'Logs' },
+  { key: 'settings', label: 'Settings' },
+  { key: 'restore', label: 'Restore Points' },
 ];
 
 const AdminDashboard: React.FC = () => {
@@ -124,6 +128,8 @@ const AdminDashboard: React.FC = () => {
           {activeTab === 'feedback' && <AdminFeedback />}
           {activeTab === 'votes' && <AdminTournamentVotes />}
           {activeTab === 'logs' && <AdminLogsTab />}
+          {activeTab === 'settings' && <AdminSettings />}
+          {activeTab === 'restore' && <AdminRestorePoints />}
         </div>
       </main>
 

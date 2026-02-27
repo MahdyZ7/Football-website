@@ -9,6 +9,7 @@ import { Button } from '../ui/Button';
 import { TeamCardSkeleton } from '../Skeleton';
 import { GuaranteedSpot } from '../../types/user';
 import { useUsers } from '../../hooks/useQueries';
+import { useSiteSettings } from '../../hooks/useSiteSettings';
 import { useTeamManagement } from '../../hooks/useTeamManagement';
 import { useTeamBalance } from '../../hooks/useTeamBalance';
 import { usePlayerRating } from '../../hooks/usePlayerRating';
@@ -35,14 +36,18 @@ import { TeamRoster } from '../teams/TeamRoster';
 
 const TeamsImproved: React.FC = () => {
   const router = useRouter();
-  const [teamMode, setTeamMode] = useState<2 | 3>(3);
+  const { data: settings } = useSiteSettings();
+  const defaultMode = settings?.default_num_teams === 2 ? 2 : 3;
+  const [teamMode, setTeamMode] = useState<2 | 3>(defaultMode);
   const { data: registeredUsers = [], isLoading: loading, error: usersError } = useUsers();
+
+  const guaranteedSpot = settings?.main_list_size ?? GuaranteedSpot;
 
   // Custom hooks for business logic
   const teamManagement = useTeamManagement({
     registeredUsers,
     teamMode,
-    guaranteedSpot: GuaranteedSpot,
+    guaranteedSpot,
   });
 
   const { autoBalance } = useTeamBalance(teamMode);
@@ -382,7 +387,7 @@ const TeamsImproved: React.FC = () => {
                 ⏳ Waiting List ({teamManagement.waitingListPlayers.length})
               </h3>
               <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
-                Players beyond the first {GuaranteedSpot}
+                Players beyond the first {guaranteedSpot}
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {teamManagement.waitingListPlayers.map((player, index) => (
@@ -392,7 +397,7 @@ const TeamsImproved: React.FC = () => {
                     style={{ backgroundColor: 'var(--bg-secondary)' }}
                   >
                     <span className="flex-shrink-0 px-2 py-1 rounded bg-ft-accent text-white text-xs font-bold">
-                      #{GuaranteedSpot + index + 1}
+                      #{guaranteedSpot + index + 1}
                     </span>
                     <span className="truncate text-sm" style={{ color: 'var(--text-primary)' }}>
                       {player.name}

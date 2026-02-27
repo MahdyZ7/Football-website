@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Input';
-import { TIG_BAN_DURATIONS } from '../../lib/utils/TIG_list';
+import { useSiteSettings } from '../../hooks/useSiteSettings';
+import { DEFAULT_SETTINGS } from '../../types/settings';
 
 interface BanTarget {
   name: string;
@@ -18,21 +19,22 @@ interface BanDialogProps {
   isPending: boolean;
 }
 
-const banReasons = [
-  { label: 'Select a reason...', value: '', duration: 7 },
-  { label: 'Not ready when booking time starts', value: 'Not ready when booking time starts', duration: TIG_BAN_DURATIONS.NOT_READY },
-  { label: 'Cancel reservation', value: 'Cancel reservation', duration: TIG_BAN_DURATIONS.CANCEL },
-  { label: 'Late > 15 minutes', value: 'Late > 15 minutes', duration: TIG_BAN_DURATIONS.LATE },
-  { label: 'Cancel reservation on game day after 5 PM', value: 'Cancel reservation on game day after 5 PM', duration: TIG_BAN_DURATIONS.CANCEL_GAME_DAY },
-  { label: 'No Show without notice', value: 'No Show without notice', duration: TIG_BAN_DURATIONS.NO_SHOW },
-  { label: 'Custom reason', value: 'custom', duration: 7 },
-];
-
 const BanDialog: React.FC<BanDialogProps> = ({ isOpen, targetUser, onConfirm, onCancel, isPending }) => {
+  const { data: settings = DEFAULT_SETTINGS } = useSiteSettings();
   const [reason, setReason] = useState('');
   const [customReason, setCustomReason] = useState('');
   const [duration, setDuration] = useState(7);
   const [isCustom, setIsCustom] = useState(false);
+
+  const banReasons = [
+    { label: 'Select a reason...', value: '', duration: 7 },
+    { label: 'Not ready when booking time starts', value: 'Not ready when booking time starts', duration: settings.tig_late_short_days },
+    { label: 'Cancel reservation', value: 'Cancel reservation', duration: settings.tig_cancel_days },
+    { label: 'Late > 15 minutes', value: 'Late > 15 minutes', duration: settings.tig_late_long_days },
+    { label: 'Cancel reservation on game day after 5 PM', value: 'Cancel reservation on game day after 5 PM', duration: settings.tig_cancel_gameday_days },
+    { label: 'No Show without notice', value: 'No Show without notice', duration: settings.tig_noshow_days },
+    { label: 'Custom reason', value: 'custom', duration: 7 },
+  ];
 
   // Reset form when dialog opens with a new target
   useEffect(() => {

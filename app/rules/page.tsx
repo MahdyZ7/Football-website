@@ -3,8 +3,12 @@
 import Navbar from '../../components/pages/Navbar';
 import Footer from '../../components/pages/footer';
 import { Clock, AlertCircle, CheckCircle, Users, UserX, Shield } from 'lucide-react';
+import { useSiteSettings } from '../../hooks/useSiteSettings';
+import { DEFAULT_SETTINGS } from '../../types/settings';
 
 export default function RulesPage() {
+  const { data: settings = DEFAULT_SETTINGS } = useSiteSettings();
+
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <Navbar />
@@ -50,6 +54,14 @@ export default function RulesPage() {
                 <span>Game ends with referee&apos;s call.</span>
               </li>
             </ul>
+            {settings.game_rules && (
+              <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                <p className="text-sm font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>Additional Rules:</p>
+                <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-secondary)' }}>
+                  {settings.game_rules}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Teams Section */}
@@ -63,7 +75,11 @@ export default function RulesPage() {
             <ul className="space-y-3" style={{ color: 'var(--text-secondary)' }}>
               <li className="flex gap-2">
                 <span className="text-ft-primary font-bold">•</span>
-                <span>Three teams of <strong>7 players each</strong>.</span>
+                <span>
+                  {settings.default_num_teams === 2
+                    ? `Two teams of ${settings.default_team_size} players each.`
+                    : `Three teams of ${settings.default_team_size} players each.`}
+                </span>
               </li>
               <li className="flex gap-2">
                 <span className="text-ft-primary font-bold">•</span>
@@ -165,19 +181,19 @@ export default function RulesPage() {
                 <ul className="space-y-2 text-sm" style={{ color: 'var(--text-secondary)' }}>
                   <li className="flex gap-2">
                     <span className="text-red-500 font-bold">•</span>
-                    <span><strong>&lt; 15 mins late:</strong> half a week ban</span>
+                    <span><strong>&lt; 15 mins late:</strong> {settings.tig_late_short_days} day{settings.tig_late_short_days !== 1 ? 's' : ''} ban</span>
                   </li>
                   <li className="flex gap-2">
                     <span className="text-red-500 font-bold">•</span>
-                    <span><strong>&gt; 15 mins late:</strong> 1 week ban</span>
+                    <span><strong>&gt; 15 mins late:</strong> {settings.tig_late_long_days} day{settings.tig_late_long_days !== 1 ? 's' : ''} ban</span>
                   </li>
                   <li className="flex gap-2">
                     <span className="text-red-500 font-bold">•</span>
-                    <span><strong>No show:</strong> 1 month ban</span>
+                    <span><strong>No show:</strong> {settings.tig_noshow_days} day{settings.tig_noshow_days !== 1 ? 's' : ''} ban</span>
                   </li>
                   <li className="flex gap-2">
                     <span className="text-red-500 font-bold">•</span>
-                    <span><strong>Cancellation:</strong> 1 week - 1 month ban depending on when cancellation is made</span>
+                    <span><strong>Cancellation:</strong> {settings.tig_cancel_days} days (or {settings.tig_cancel_gameday_days} days if on game day after 5 PM)</span>
                   </li>
                   <li className="flex gap-2">
                     <span className="text-red-500 font-bold">•</span>
@@ -215,12 +231,18 @@ export default function RulesPage() {
           {/* Fair Play Notice */}
           <div className="mt-8 p-6 rounded-lg border-l-4 border-ft-primary" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <h3 className="text-xl font-bold mb-2" style={{ color: 'var(--text-primary)' }}>
-              Fair Play & Sportsmanship
+              Fair Play &amp; Sportsmanship
             </h3>
             <p style={{ color: 'var(--text-secondary)' }}>
               Remember, this is a friendly competition. Respect your opponents, the referee, and the rules.
               Let&apos;s create a positive and enjoyable environment for everyone to play football!
             </p>
+          </div>
+
+          {/* Game Info Footer */}
+          <div className="mt-6 p-4 rounded-lg text-center text-sm" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+            Game at <strong style={{ color: 'var(--text-primary)' }}>{settings.game_time}</strong> &mdash;{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>{settings.location}</strong>
           </div>
         </div>
       </main>
