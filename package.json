@@ -100,8 +100,8 @@
   "homepage": "https://github.com/MahdyZ7/Football-website#readme",
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,
-    "core-js@3.50.0": true,
     "esbuild@0.28.2": true,
-    "unrs-resolver@1.12.2": true
+    "unrs-resolver@1.12.2": true,
+    "core-js@3.51.0": true
   }
 }
