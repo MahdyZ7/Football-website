@@ -3,7 +3,7 @@ entrypoint = "index.js"
 hidden = [".config", ".next", ".swc"]
 
 run = "npm run dev"
-modules = ["nodejs-20", "postgresql-16"]
+modules = ["nodejs-20", "postgresql-16", "python-base-3.13"]
 
 [[hints]]
 regex = "Error \\[ERR_REQUIRE_ESM\\]"
@@ -43,6 +43,14 @@ deploymentTarget = "cloudrun"
 [[ports]]
 localPort = 3000
 externalPort = 80
+
+[[ports]]
+localPort = 3001
+externalPort = 3001
+
+[[ports]]
+localPort = 3002
+externalPort = 3002
 
 [workflows]
 runButton = "Development Server"
