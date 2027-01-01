@@ -23,7 +23,7 @@ async function insertOutboxRecord(params: {
     await pool.query(
       `INSERT INTO notification_outbox
         (type, recipient_email, recipient_user_id, subject, body, status, provider_message_id, error, sent_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $6 = 'sent' THEN NOW() ELSE NULL END)`,
+      VALUES ($1, $2, $3, $4, $5, $6::varchar, $7, $8, CASE WHEN $6::varchar = 'sent' THEN NOW() ELSE NULL END)`,
       [
         params.type,
         params.email ?? null,
@@ -36,7 +36,7 @@ async function insertOutboxRecord(params: {
       ]
     );
   } catch (error) {
-    console.warn("notification_outbox insert failed (table may not exist):", error);
+    console.warn("notification_outbox insert failed:", error);
   }
 }
 

@@ -2,6 +2,8 @@ import React from 'react';
 import { useSession } from 'next-auth/react';
 import { User } from '../../../types/user';
 import { Button } from '../../ui/Button';
+import RegisteredBy from '../../admin/RegisteredBy';
+import BanRegistrantCheckbox from '../../admin/BanRegistrantCheckbox';
 import { useConfig } from '../../../contexts/SiteConfigContext';
 
 type RemovalReason = '' | 'CANCEL' | 'CANCEL_GAME_DAY' | 'NOT_READY' | 'LATE' | 'NO_SHOW' | 'NO_BAN';
@@ -10,8 +12,10 @@ interface RemovalDialogProps {
   isOpen: boolean;
   targetIntra: string;
   removeReason: RemovalReason;
+  banRegistrant: boolean;
   users: User[];
   onReasonChange: (reason: RemovalReason) => void;
+  onBanRegistrantChange: (banRegistrant: boolean) => void;
   onConfirm: (intra: string, isAdminAction: boolean) => void;
   onCancel: () => void;
 }
@@ -24,8 +28,10 @@ export function RemovalDialog({
   isOpen,
   targetIntra,
   removeReason,
+  banRegistrant,
   users,
   onReasonChange,
+  onBanRegistrantChange,
   onConfirm,
   onCancel
 }: RemovalDialogProps) {
@@ -291,6 +297,22 @@ export function RemovalDialog({
             </>
           )}
         </div>
+
+        {isAdminAction && (
+          <div className="space-y-3 mb-6">
+            <div className="text-sm">
+              <span style={{ color: 'var(--text-secondary)' }}>Registered by: </span>
+              <RegisteredBy registrant={targetUser.registered_by} />
+            </div>
+            {removeReason && removeReason !== 'NO_BAN' && (
+              <BanRegistrantCheckbox
+                registrant={targetUser.registered_by}
+                checked={banRegistrant}
+                onChange={onBanRegistrantChange}
+              />
+            )}
+          </div>
+        )}
 
         <div className="flex gap-3">
           <Button

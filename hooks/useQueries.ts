@@ -87,7 +87,7 @@ const api = {
     banned: async (): Promise<BannedUser[]> => {
       return await request('/api/admin/banned');
     },
-    banUser: async (banData: { userId: string; reason: string; duration: string }) => {
+    banUser: async (banData: { userId: string; reason: string; duration: string; banRegistrant?: boolean }) => {
       return await request('/api/admin/ban', { method: 'POST', body: JSON.stringify(banData) });
     },
     unbanUser: async (intra: string) => {

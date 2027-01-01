@@ -107,6 +107,8 @@ async function handleRestore(
     return NextResponse.json({ error: 'Snapshot ID is required' }, { status: 400 });
   }
 
+  let logDetails: string;
+  let restored: { message: string; version: number; config: unknown };
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -146,23 +148,17 @@ async function handleRestore(
       [JSON.stringify(snapshot.rows[0].config), newVersion, admin.userId]
     );
 
-    await logAdminAction(
-      admin.userId,
-      'config_restored',
-      undefined,
-      undefined,
-      `Restored config from snapshot "${snapshot.rows[0].name}" (#${snapshotId}, was v${snapshot.rows[0].config_version}) → v${newVersion}`
-    );
+    logDetails = `Restored config from snapshot "${snapshot.rows[0].name}" (#${snapshotId}, was v${snapshot.rows[0].config_version}) → v${newVersion}`;
 
     await client.query('COMMIT');
 
     invalidateConfigCache();
 
-    return NextResponse.json({
+    restored = {
       message: `Config restored from snapshot "${snapshot.rows[0].name}"`,
       version: newVersion,
       config: snapshot.rows[0].config,
-    });
+    };
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('Error restoring config:', error);
@@ -170,4 +166,9 @@ async function handleRestore(
   } finally {
     client.release();
   }
+
+  // Log after commit and release: logging uses the pool
+  await logAdminAction(admin.userId, 'config_restored', undefined, undefined, logDetails);
+
+  return NextResponse.json(restored);
 }

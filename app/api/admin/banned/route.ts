@@ -24,13 +24,15 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const client = await pool.connect();
-    const { rows } = await client.query(`
-      SELECT id AS intra, name, reason, banned_at, banned_until, user_id
-      FROM banned_users
-      ORDER BY banned_at DESC
+    const { rows } = await pool.query(`
+      SELECT b.id AS intra, b.name, b.reason, b.banned_at, b.banned_until, b.user_id, b.registrant_banned,
+             CASE WHEN u.id IS NULL THEN NULL
+                  ELSE json_build_object('name', u.name, 'email', u.email)
+             END AS registered_by
+      FROM banned_users b
+      LEFT JOIN users u ON u.id = b.user_id
+      ORDER BY b.banned_at DESC
     `);
-    client.release();
     return NextResponse.json(rows, { status: 200 });
   } catch (error) {
     console.error('Error fetching banned users:', error);

@@ -53,6 +53,7 @@ async function setupTestDatabase() {
         email VARCHAR(255) UNIQUE NOT NULL,
         "emailVerified" TIMESTAMP WITH TIME ZONE,
         image TEXT,
+        intra_login VARCHAR(255),
         role VARCHAR(50) DEFAULT 'user',
         "createdAt" TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
         "updatedAt" TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -166,7 +167,8 @@ async function setupTestDatabase() {
         reason TEXT NOT NULL,
         banned_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
         banned_until TIMESTAMP WITH TIME ZONE NOT NULL,
-        user_id TEXT REFERENCES users(id) ON DELETE SET NULL
+        user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        registrant_banned BOOLEAN NOT NULL DEFAULT FALSE
       )
     `);
 

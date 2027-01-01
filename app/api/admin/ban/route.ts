@@ -1,8 +1,9 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '../../../../lib/utils/db';
-import { logAdminAction } from '../../../../lib/utils/adminLogger';
+import { describeRegistrant, logAdminAction } from '../../../../lib/utils/adminLogger';
 import { getAuthenticatedAdmin } from '../../../../lib/utils/adminAuth';
+import { getSiteConfig } from '../../../../lib/config/server';
 import { recordReliabilityEvent } from '../../../../lib/utils/playerHistory';
 import { sendRegistrationStatusNotifications } from '../../../../lib/utils/notifications';
 import {
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
-  const { userId, reason, duration } = body;
+  const { userId, reason, duration, banRegistrant = false } = body;
 
   if (!userId || !reason || !duration) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -43,9 +44,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid ban reason' }, { status: 400 });
   }
 
+  if (typeof banRegistrant !== 'boolean') {
+    return NextResponse.json({ error: 'banRegistrant must be a boolean' }, { status: 400 });
+  }
+
+  const { guaranteedSpots } = await getSiteConfig();
   const client = await pool.connect();
   let statusNotifications: RegistrationStatusNotification[] = [];
   let userName = '';
+  let playerUserId: string | null = null;
+  let registrantBanned = false;
 
   try {
     await client.query('BEGIN');
@@ -64,25 +72,27 @@ export async function POST(req: NextRequest) {
     userName = userCheck.rows[0].name;
     const bannedUntil = new Date(Date.now() + parsedDuration * 24 * 60 * 60 * 1000);
 
-    const playerUserId = userCheck.rows[0]?.user_id;
+    playerUserId = userCheck.rows[0].user_id;
+    registrantBanned = banRegistrant && playerUserId !== null;
 
     // Insert or update ban record
     await client.query(`
-      INSERT INTO banned_users (id, name, reason, banned_at, banned_until, user_id)
-      VALUES ($1, $2, $3, NOW(), $4, $5)
+      INSERT INTO banned_users (id, name, reason, banned_at, banned_until, user_id, registrant_banned)
+      VALUES ($1, $2, $3, NOW(), $4, $5, $6)
       ON CONFLICT (id)
       DO UPDATE SET
         name = EXCLUDED.name,
         reason = EXCLUDED.reason,
         banned_at = NOW(),
         banned_until = EXCLUDED.banned_until,
-        user_id = EXCLUDED.user_id
-    `, [userId, userName, reason, bannedUntil, playerUserId]);
+        user_id = EXCLUDED.user_id,
+        registrant_banned = EXCLUDED.registrant_banned
+    `, [userId, userName, reason, bannedUntil, playerUserId, registrantBanned]);
 
     // Mark user as banned in current registration (preserves their spot)
     await client.query('UPDATE players SET is_banned = TRUE WHERE intra = $1', [userId]);
 
-    statusNotifications = await reconcileRegistrationOrder(client);
+    statusNotifications = await reconcileRegistrationOrder(client, guaranteedSpots);
 
     await recordReliabilityEvent(client, {
       intra: userId,
@@ -107,7 +117,7 @@ export async function POST(req: NextRequest) {
       'user_banned',
       userId,
       userName,
-      `Banned for ${parsedDuration} days. Reason: ${reason}`
+      `Banned for ${parsedDuration} days. Reason: ${reason}. ${await describeRegistrant(playerUserId)}${registrantBanned ? ' (also banned)' : ''}`
     );
     await sendRegistrationStatusNotifications(statusNotifications);
   } catch (postCommitError) {
@@ -136,6 +146,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'User reference is required' }, { status: 400 });
   }
 
+  const { guaranteedSpots } = await getSiteConfig();
   const client = await pool.connect();
   let statusNotifications: RegistrationStatusNotification[] = [];
   let intraLogin = '';
@@ -166,7 +177,7 @@ export async function DELETE(req: NextRequest) {
       await client.query('UPDATE players SET is_banned = FALSE WHERE intra = $1', [intra]);
     }
 
-    statusNotifications = await reconcileRegistrationOrder(client);
+    statusNotifications = await reconcileRegistrationOrder(client, guaranteedSpots);
 
     await recordReliabilityEvent(client, {
       intra: intraLogin,

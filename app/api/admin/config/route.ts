@@ -82,6 +82,8 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Admin access required' }, { status: 401 });
   }
 
+  let logDetails: string;
+  let updated: { config: Record<string, unknown>; version: number };
   const client = await pool.connect();
   try {
     const { changes, expectedVersion } = await req.json();
@@ -146,24 +148,12 @@ export async function PATCH(req: NextRequest) {
       [JSON.stringify(mergedConfig), newVersion, admin.userId]
     );
 
-    // Log the action
-    const changedKeys = Object.keys(changes);
-    await logAdminAction(
-      admin.userId,
-      'config_updated',
-      undefined,
-      undefined,
-      `Updated config keys: ${changedKeys.join(', ')} (v${currentVersion} → v${newVersion})`
-    );
-
     await client.query('COMMIT');
 
     invalidateConfigCache();
 
-    return NextResponse.json({
-      config: mergedConfig,
-      version: newVersion,
-    });
+    logDetails = `Updated config keys: ${Object.keys(changes).join(', ')} (v${currentVersion} → v${newVersion})`;
+    updated = { config: mergedConfig, version: newVersion };
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('Error updating config:', error);
@@ -171,4 +161,9 @@ export async function PATCH(req: NextRequest) {
   } finally {
     client.release();
   }
+
+  // Log after commit and release: logging uses the pool
+  await logAdminAction(admin.userId, 'config_updated', undefined, undefined, logDetails);
+
+  return NextResponse.json(updated);
 }

@@ -19,6 +19,7 @@ export function usePlayerManagement() {
   }, []);
   const [showRemoveDialog, setShowRemoveDialog] = useState(false);
   const [removeReason, setRemoveReason] = useState<RemovalReason>('');
+  const [banRegistrant, setBanRegistrant] = useState(false);
   const [targetIntra, setTargetIntra] = useState("");
 
   const [showEditNameDialog, setShowEditNameDialog] = useState(false);
@@ -46,7 +47,7 @@ export function usePlayerManagement() {
         const response = await fetch("/api/admin/remove-player", {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ intra, reason: removeReason })
+          body: JSON.stringify({ intra, reason: removeReason, banRegistrant })
         });
 
         if (!response.ok) {
@@ -81,15 +82,17 @@ export function usePlayerManagement() {
 
       setShowRemoveDialog(false);
       setRemoveReason('');
+      setBanRegistrant(false);
       setTargetIntra("");
     } catch (error: unknown) {
       onSuccess(error instanceof Error ? error.message : "Failed to remove registration", 'error');
     }
-  }, [removeReason, session, onSuccess, queryClient]);
+  }, [removeReason, banRegistrant, session, onSuccess, queryClient]);
 
   const closeRemovalDialog = useCallback(() => {
     setShowRemoveDialog(false);
     setRemoveReason('');
+    setBanRegistrant(false);
     setTargetIntra("");
   }, []);
 
@@ -133,8 +136,10 @@ export function usePlayerManagement() {
     // Removal state
     showRemoveDialog,
     removeReason,
+    banRegistrant,
     targetIntra,
     setRemoveReason,
+    setBanRegistrant,
     initiateRemoval,
     handleSelfRemove,
     closeRemovalDialog,

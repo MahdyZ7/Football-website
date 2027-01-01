@@ -6,6 +6,7 @@ import verifyLogin from "../../../lib/utils/verify_login";
 import { User } from "../../../types/user";
 import { auth } from "../../../auth";
 import { logAdminAction } from "../../../lib/utils/adminLogger";
+import { findAccountBan } from "../../../lib/utils/bans";
 import { getSiteConfig } from "../../../lib/config/server";
 import { recordReliabilityEvent } from "../../../lib/utils/playerHistory";
 import { sendRegistrationStatusNotifications } from "../../../lib/utils/notifications";
@@ -144,27 +145,31 @@ async function handleDelete(req: NextRequest) {
 }
 
 async function registerUser(user: User, userId: string) {
+  // Do slow and pool-dependent work before taking a connection and the registration lock
+  const verifiedInfo: User = await verifyLogin(user.intra);
+  const config = await getSiteConfig();
+
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
     await acquireRegistrationLock(client);
 
-    // Check if user is banned (check both by intra and by user_id)
+    // Neither the player being registered nor the signed-in account may be banned
     const banCheck = await client.query(
-      "SELECT banned_until FROM banned_users WHERE (id = $1 OR user_id = $2) AND banned_until > NOW()",
-      [user.intra, userId]
+      "SELECT banned_until FROM banned_users WHERE LOWER(id) = LOWER($1) AND banned_until > NOW()",
+      [verifiedInfo.verified ? verifiedInfo.intra : user.intra]
     );
 
     if (banCheck.rows.length > 0) {
       await client.query("ROLLBACK");
-      return {
-        error: "You are currently banned from registering",
-        status: 403
-      };
+      return { error: "This player is currently banned", status: 403 };
     }
 
-    const verifiedInfo: User = await verifyLogin(user.intra);
+    if (await findAccountBan(client, userId)) {
+      await client.query("ROLLBACK");
+      return { error: "You can't register anyone while you are banned", status: 403 };
+    }
 
     if (verifiedInfo.verified) {
       user.intra = verifiedInfo.intra;
@@ -193,7 +198,6 @@ async function registerUser(user: User, userId: string) {
       return { error: "Player already exists", status: 409 };
     }
 
-    const config = await getSiteConfig();
     const countResult = await client.query(
       "SELECT COUNT(*)::int AS total FROM players WHERE COALESCE(is_banned, FALSE) = FALSE"
     );
@@ -220,7 +224,7 @@ async function registerUser(user: User, userId: string) {
       [user.name, user.intra, verifiedInfo.verified, date, userId, initialStatus, null]
     );
 
-    await reconcileRegistrationOrder(client);
+    await reconcileRegistrationOrder(client, config.guaranteedSpots);
 
     const insertedPlayerResult = await client.query(
       `SELECT registration_status, waitlist_position
@@ -279,6 +283,7 @@ async function resetList() {
 }
 
 async function deleteUser(user: User) {
+  const { guaranteedSpots } = await getSiteConfig();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -296,7 +301,7 @@ async function deleteUser(user: User) {
     }
     
     await client.query("DELETE FROM players WHERE intra = $1", [user.intra]);
-    const statusNotifications = await reconcileRegistrationOrder(client);
+    const statusNotifications = await reconcileRegistrationOrder(client, guaranteedSpots);
 
     await client.query("COMMIT");
     return { success: true, statusNotifications };

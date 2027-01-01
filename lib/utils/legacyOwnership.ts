@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { findAccountBan } from "./bans";
 
 type LegacyLinkedRow = {
   intra: string;
@@ -37,17 +38,9 @@ export async function findLegacyActiveBan(
   currentUserId: string,
   intra?: string | null
 ) {
-  const linkedBanResult = await client.query(
-    `SELECT reason, banned_until
-     FROM banned_users
-     WHERE user_id = $1 AND banned_until > NOW()
-     ORDER BY banned_until DESC
-     LIMIT 1`,
-    [currentUserId]
-  );
-
-  if (linkedBanResult.rows.length > 0) {
-    return linkedBanResult.rows[0];
+  const accountBan = await findAccountBan(client, currentUserId);
+  if (accountBan) {
+    return accountBan;
   }
 
   if (!intra) {

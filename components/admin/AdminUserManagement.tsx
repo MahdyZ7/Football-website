@@ -7,11 +7,13 @@ import { useUsers, useAdminDeleteUser, useVerifyUser, useBanUser, useUnbanUser }
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import ConfirmDialog from '../ConfirmDialog';
 import BanDialog from './BanDialog';
+import RegisteredBy, { registrantLabel } from './RegisteredBy';
+import { User } from '../../types/user';
 import { toast } from 'sonner';
 
 const AdminUserManagement: React.FC = () => {
   const { confirmDialog, showConfirm, closeConfirm } = useConfirmDialog();
-  const [banTarget, setBanTarget] = useState<{ name: string; intra: string } | null>(null);
+  const [banTarget, setBanTarget] = useState<Pick<User, 'name' | 'intra' | 'registered_by'> | null>(null);
 
   const { data: users = [], isLoading: usersLoading, error: usersError } = useUsers();
   const deleteUserMutation = useAdminDeleteUser();
@@ -44,7 +46,7 @@ const AdminUserManagement: React.FC = () => {
     );
   };
 
-  const handleBanConfirm = (banData: { userId: string; reason: string; duration: string }) => {
+  const handleBanConfirm = (banData: { userId: string; reason: string; duration: string; banRegistrant: boolean }) => {
     banUserMutation.mutate(banData, {
       onSuccess: () => {
         toast.success('User banned successfully');
@@ -54,10 +56,10 @@ const AdminUserManagement: React.FC = () => {
     });
   };
 
-  const handleQuickBan = (user: { name: string; intra: string }) => {
+  const handleQuickBan = (user: User) => {
     showConfirm({
       title: 'Quick Ban (2 days)',
-      message: `Ban "${user.name}" (${user.intra}) for 2 days with reason "Quick ban"?`,
+      message: `Ban "${user.name}" (${user.intra}) for 2 days with reason "Quick ban"? Registered by: ${registrantLabel(user.registered_by)}.`,
       type: 'warning',
       onConfirm: () => {
         banUserMutation.mutate(
@@ -103,10 +105,11 @@ const AdminUserManagement: React.FC = () => {
                   <th className="px-4 py-3 text-left"><Skeleton width="60%" height={20} /></th>
                   <th className="px-4 py-3 text-left"><Skeleton width="60%" height={20} /></th>
                   <th className="px-4 py-3 text-left"><Skeleton width="60%" height={20} /></th>
+                  <th className="px-4 py-3 text-left"><Skeleton width="60%" height={20} /></th>
                 </tr>
               </thead>
               <tbody>
-                <TableRowSkeleton columns={6} rows={8} />
+                <TableRowSkeleton columns={7} rows={8} />
               </tbody>
             </table>
           </div>
@@ -126,9 +129,10 @@ const AdminUserManagement: React.FC = () => {
               <tr>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Name</th>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Intra</th>
+                <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Registered by</th>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Status</th>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Verified</th>
-                <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Registered</th>
+                <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Date</th>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Actions</th>
               </tr>
             </thead>
@@ -144,6 +148,9 @@ const AdminUserManagement: React.FC = () => {
                     )}
                   </td>
                   <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>{user.intra}</td>
+                  <td className="px-4 py-3 text-sm">
+                    <RegisteredBy registrant={user.registered_by} />
+                  </td>
                   <td className="px-4 py-3">
                     {user.is_banned ? (
                       <span className="px-2 py-1 text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 rounded">
@@ -186,7 +193,7 @@ const AdminUserManagement: React.FC = () => {
                       ) : (
                         <>
                           <Button
-                            onClick={() => setBanTarget({ name: user.name, intra: user.intra })}
+                            onClick={() => setBanTarget(user)}
                             variant="primary"
                             size="sm"
                             className="bg-ft-accent hover:bg-orange-600"
@@ -194,7 +201,7 @@ const AdminUserManagement: React.FC = () => {
                             Ban
                           </Button>
                           <Button
-                            onClick={() => handleQuickBan({ name: user.name, intra: user.intra })}
+                            onClick={() => handleQuickBan(user)}
                             variant="secondary"
                             size="sm"
                           >
@@ -253,6 +260,10 @@ const AdminUserManagement: React.FC = () => {
                   {new Date(user.created_at).toLocaleDateString()}
                 </span>
               </div>
+              <div className="mb-3 text-sm">
+                <span style={{ color: 'var(--text-secondary)' }}>Registered by: </span>
+                <RegisteredBy registrant={user.registered_by} />
+              </div>
               <div className="flex gap-2 flex-wrap">
                 {user.is_banned ? (
                   <Button
@@ -267,7 +278,7 @@ const AdminUserManagement: React.FC = () => {
                 ) : (
                   <>
                     <Button
-                      onClick={() => setBanTarget({ name: user.name, intra: user.intra })}
+                      onClick={() => setBanTarget(user)}
                       variant="primary"
                       size="sm"
                       className="bg-ft-accent hover:bg-orange-600"
@@ -276,7 +287,7 @@ const AdminUserManagement: React.FC = () => {
                       Ban
                     </Button>
                     <Button
-                      onClick={() => handleQuickBan({ name: user.name, intra: user.intra })}
+                      onClick={() => handleQuickBan(user)}
                       variant="secondary"
                       size="sm"
                       fullWidth

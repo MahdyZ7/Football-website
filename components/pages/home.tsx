@@ -164,8 +164,10 @@ const Home: React.FC = () => {
         isOpen={playerManagement.showRemoveDialog}
         targetIntra={playerManagement.targetIntra}
         removeReason={playerManagement.removeReason}
+        banRegistrant={playerManagement.banRegistrant}
         users={registeredUsers}
         onReasonChange={playerManagement.setRemoveReason}
+        onBanRegistrantChange={playerManagement.setBanRegistrant}
         onConfirm={playerManagement.handleSelfRemove}
         onCancel={playerManagement.closeRemovalDialog}
       />
