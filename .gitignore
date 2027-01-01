@@ -49,3 +49,7 @@ database-backups/
 # generated/temp artifacts
 /cache
 /attached_assets
+
+# design-system sync tooling / output
+/.ds-sync/
+/ds-bundle/

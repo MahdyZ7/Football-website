@@ -3,6 +3,7 @@ import { User } from '../../types/user'
 
 const UID = process.env.UID;
 const APP_SEC = process.env.APP_SEC;
+const REQUEST_TIMEOUT_MS = 5000;
 
 function cleanName(name: string) {
 	if (typeof name !== 'string') {
@@ -30,6 +31,9 @@ export default async function verifyLogin(intra: string): Promise<User> {
 		auth: {
 			tokenHost: 'https://api.intra.42.fr',
 		},
+		http: {
+			timeout: REQUEST_TIMEOUT_MS,
+		},
 	};
 
 	if (!UID || !APP_SEC)
@@ -47,10 +51,11 @@ export default async function verifyLogin(intra: string): Promise<User> {
 		const accessToken = await client.getToken(tokenParams);
 
 		// Making the authenticated API request
-		const response = await fetch('https://api.intra.42.fr/v2/campus/43/users?filter[login]=' + intra, {
+		const response = await fetch('https://api.intra.42.fr/v2/campus/43/users?filter[login]=' + encodeURIComponent(intra), {
 			headers: {
 				Authorization: `Bearer ${accessToken.token.access_token}`,
-			}
+			},
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		});
 
 		if (!response.ok)
@@ -59,7 +64,7 @@ export default async function verifyLogin(intra: string): Promise<User> {
 		if (data.length === 0)
 			return createEmptyUser();
 		if (response.status === 200 && data.length > 0)
-		  return {name: data[0].usual_full_name, intra: intra, verified: true, created_at: data[0].created_at};
+		  return {name: data[0].usual_full_name, intra: data[0].login ?? intra, verified: true, created_at: data[0].created_at};
       return createEmptyUser();
 	} catch (error) {
 		console.error('Error retrieving access token', error);

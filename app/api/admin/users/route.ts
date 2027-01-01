@@ -1,8 +1,9 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '../../../../lib/utils/db';
-import { logAdminAction } from '../../../../lib/utils/adminLogger';
+import { describeRegistrant, logAdminAction } from '../../../../lib/utils/adminLogger';
 import { getAuthenticatedAdmin } from '../../../../lib/utils/adminAuth';
+import { getSiteConfig } from '../../../../lib/config/server';
 import { sendRegistrationStatusNotifications } from '../../../../lib/utils/notifications';
 import {
   acquireRegistrationLock,
@@ -30,16 +31,18 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Valid user ID is required' }, { status: 400 });
   }
 
+  const { guaranteedSpots } = await getSiteConfig();
   const client = await pool.connect();
   let statusNotifications: RegistrationStatusNotification[] = [];
   let userName = '';
+  let registrantId: string | null = null;
 
   try {
     await client.query('BEGIN');
     await acquireRegistrationLock(client);
 
     const userResult = await client.query(
-      'SELECT name FROM players WHERE intra = $1 FOR UPDATE',
+      'SELECT name, user_id FROM players WHERE intra = $1 FOR UPDATE',
       [id]
     );
     if (userResult.rows.length === 0) {
@@ -48,9 +51,10 @@ export async function DELETE(req: NextRequest) {
     }
 
     userName = userResult.rows[0].name;
+    registrantId = userResult.rows[0].user_id;
 
     await client.query('DELETE FROM players WHERE intra = $1', [id]);
-    statusNotifications = await reconcileRegistrationOrder(client);
+    statusNotifications = await reconcileRegistrationOrder(client, guaranteedSpots);
 
     await client.query('COMMIT');
   } catch (error) {
@@ -68,7 +72,7 @@ export async function DELETE(req: NextRequest) {
       'user_deleted',
       id,
       userName,
-      'User deleted from system'
+      `User deleted from system. ${await describeRegistrant(registrantId)}`
     );
     await sendRegistrationStatusNotifications(statusNotifications);
   } catch (postCommitError) {

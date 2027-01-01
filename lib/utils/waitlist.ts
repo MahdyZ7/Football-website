@@ -1,5 +1,4 @@
 import { PoolClient } from "pg";
-import { getSiteConfig } from "../config/server";
 import { recordReliabilityEvent } from "./playerHistory";
 
 const REGISTRATION_LOCK_KEY = 42_001;
@@ -27,10 +26,12 @@ export async function acquireRegistrationLock(client: PoolClient) {
   await client.query("SELECT pg_advisory_xact_lock($1)", [REGISTRATION_LOCK_KEY]);
 }
 
+// Callers load guaranteedSpots before checking out `client`: reading the config here
+// would need a second pool connection while holding the lock, which can deadlock the pool.
 export async function reconcileRegistrationOrder(
-  client: PoolClient
+  client: PoolClient,
+  guaranteedSpots: number
 ): Promise<RegistrationStatusNotification[]> {
-  const config = await getSiteConfig();
   const notifications: RegistrationStatusNotification[] = [];
 
   const result = await client.query<PlayerRow>(
@@ -46,7 +47,7 @@ export async function reconcileRegistrationOrder(
 
   for (let index = 0; index < result.rows.length; index += 1) {
     const player = result.rows[index];
-    const nextStatus = index < config.guaranteedSpots ? "confirmed" : "waitlisted";
+    const nextStatus = index < guaranteedSpots ? "confirmed" : "waitlisted";
     const nextWaitlistPosition = nextStatus === "waitlisted" ? ++waitlistPosition : null;
     const statusChanged =
       player.registration_status !== nextStatus ||
@@ -61,11 +62,11 @@ export async function reconcileRegistrationOrder(
 
     await client.query(
       `UPDATE players
-       SET registration_status = $2,
+       SET registration_status = $2::varchar,
            waitlist_position = $3,
            promoted_at = CASE
              WHEN $4 THEN NOW()
-             WHEN $2 = 'waitlisted' THEN NULL
+             WHEN $2::varchar = 'waitlisted' THEN NULL
              ELSE promoted_at
            END,
            last_notified_at = CASE WHEN $4 OR $5 THEN NOW() ELSE last_notified_at END

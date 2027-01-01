@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '../../../../lib/utils/db';
-import { logAdminAction } from '../../../../lib/utils/adminLogger';
+import { describeRegistrant, logAdminAction } from '../../../../lib/utils/adminLogger';
 import { getAuthenticatedAdmin } from '../../../../lib/utils/adminAuth';
+import { saveBanKeepingLonger } from '../../../../lib/utils/bans';
+import { getSiteConfig } from '../../../../lib/config/server';
 import { TIG_BAN_DURATIONS } from '../../../../lib/utils/TIG_list';
 import { recordReliabilityEvent } from '../../../../lib/utils/playerHistory';
 import { sendRegistrationStatusNotifications } from '../../../../lib/utils/notifications';
@@ -25,7 +27,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { intra, reason } = body;
+  const { intra, reason, banRegistrant = false } = body;
 
   if (!intra) {
     return NextResponse.json({ error: 'Intra login is required' }, { status: 400 });
@@ -35,6 +37,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Valid TIG reason is required' }, { status: 400 });
   }
 
+  if (typeof banRegistrant !== 'boolean') {
+    return NextResponse.json({ error: 'banRegistrant must be a boolean' }, { status: 400 });
+  }
+
+  const { guaranteedSpots } = await getSiteConfig();
   const client = await pool.connect();
   let statusNotifications: RegistrationStatusNotification[] = [];
   let player: { name: string; intra: string; user_id: string | null; registration_status: string };
@@ -42,6 +49,8 @@ export async function POST(req: NextRequest) {
   let reasonText = '';
   let banDurationDays = 0;
   let bannedUntil: Date | null = null;
+  let registrantBanned = false;
+  let keptExistingBan = false;
 
   try {
     await client.query('BEGIN');
@@ -62,7 +71,7 @@ export async function POST(req: NextRequest) {
 
     // Delete the player
     await client.query('DELETE FROM players WHERE intra = $1', [intra]);
-    statusNotifications = await reconcileRegistrationOrder(client);
+    statusNotifications = await reconcileRegistrationOrder(client, guaranteedSpots);
 
     // If NO_BAN, just remove without banning
     if (reason === 'NO_BAN') {
@@ -93,16 +102,17 @@ export async function POST(req: NextRequest) {
       reasonText = reasonTextMap[reasonKey];
 
       // Add to banned users
-      await client.query(
-        `INSERT INTO banned_users (id, name, reason, banned_until, user_id)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (id) DO UPDATE SET
-           name = EXCLUDED.name,
-           reason = EXCLUDED.reason,
-           banned_until = EXCLUDED.banned_until,
-           user_id = EXCLUDED.user_id`,
-        [player.intra, player.name, reasonText, bannedUntil, player.user_id]
-      );
+      const ban = await saveBanKeepingLonger(client, {
+        intra: player.intra,
+        name: player.name,
+        reason: reasonText,
+        bannedUntil,
+        userId: player.user_id,
+        registrantBanned: banRegistrant && player.user_id !== null,
+      });
+      bannedUntil = ban.bannedUntil;
+      registrantBanned = ban.registrantBanned;
+      keptExistingBan = ban.keptExisting;
 
       await recordReliabilityEvent(client, {
         intra: player.intra,
@@ -131,13 +141,14 @@ export async function POST(req: NextRequest) {
 
   // Post-commit logging and notifications (non-critical)
   try {
+    const registrant = await describeRegistrant(player!.user_id);
     if (wasNoBan) {
       await logAdminAction(
         admin.userId,
         'player_removed_by_admin_no_ban',
         player!.intra,
         player!.name,
-        `Admin removed player without ban`
+        `Admin removed player without ban. ${registrant}`
       );
     } else {
       await logAdminAction(
@@ -145,7 +156,7 @@ export async function POST(req: NextRequest) {
         'player_removed_by_admin',
         player!.intra,
         player!.name,
-        `Admin removed player and applied TIG ban: ${reasonText} (${banDurationDays} days)`
+        `Admin removed player and applied TIG ban: ${reasonText} (${banDurationDays} days). ${registrant}${registrantBanned ? ' (also banned)' : ''}${keptExistingBan ? '. Existing longer ban kept' : ''}`
       );
     }
     await sendRegistrationStatusNotifications(statusNotifications);

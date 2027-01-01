@@ -3,16 +3,20 @@
 import React, { useState, useMemo } from 'react';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Input';
+import RegisteredBy from './RegisteredBy';
+import BanRegistrantCheckbox from './BanRegistrantCheckbox';
+import { Registrant } from '../../types/user';
 import { useConfig } from '../../contexts/SiteConfigContext';
 
 interface BanTarget {
   name: string;
   intra: string;
+  registered_by?: Registrant | null;
 }
 
 interface BanDialogProps {
   targetUser: BanTarget;
-  onConfirm: (banData: { userId: string; reason: string; duration: string }) => void;
+  onConfirm: (banData: { userId: string; reason: string; duration: string; banRegistrant: boolean }) => void;
   onCancel: () => void;
   isPending: boolean;
 }
@@ -32,6 +36,7 @@ const BanDialog: React.FC<BanDialogProps> = ({ targetUser, onConfirm, onCancel, 
   const [customReason, setCustomReason] = useState('');
   const [duration, setDuration] = useState(7);
   const [isCustom, setIsCustom] = useState(false);
+  const [banRegistrant, setBanRegistrant] = useState(false);
 
   const handleReasonChange = (value: string) => {
     const selected = banReasons.find(r => r.value === value);
@@ -56,6 +61,7 @@ const BanDialog: React.FC<BanDialogProps> = ({ targetUser, onConfirm, onCancel, 
       userId: targetUser.intra,
       reason: finalReason,
       duration: duration.toString(),
+      banRegistrant,
     });
   };
 
@@ -77,14 +83,14 @@ const BanDialog: React.FC<BanDialogProps> = ({ targetUser, onConfirm, onCancel, 
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[9998] animate-fadeIn"
+        className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-sm z-[9998] animate-fadeIn"
         onClick={onCancel}
       />
 
       {/* Dialog */}
       <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
         <div
-          className="rounded-xl shadow-2xl max-w-lg w-full animate-scaleIn"
+          className="rounded-lg shadow-[0_24px_48px_var(--shadow)] max-w-lg w-full animate-scaleIn"
           style={{ backgroundColor: 'var(--bg-card)' }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -105,6 +111,10 @@ const BanDialog: React.FC<BanDialogProps> = ({ targetUser, onConfirm, onCancel, 
               <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>Banning user:</div>
               <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {targetUser.name} ({targetUser.intra})
+              </div>
+              <div className="mt-2 text-sm">
+                <span style={{ color: 'var(--text-secondary)' }}>Registered by: </span>
+                <RegisteredBy registrant={targetUser.registered_by} />
               </div>
             </div>
 
@@ -150,6 +160,12 @@ const BanDialog: React.FC<BanDialogProps> = ({ targetUser, onConfirm, onCancel, 
                 </div>
               )}
             </div>
+
+            <BanRegistrantCheckbox
+              registrant={targetUser.registered_by}
+              checked={banRegistrant}
+              onChange={setBanRegistrant}
+            />
 
             {/* Actions */}
             <div className="flex gap-3 justify-end pt-2 border-t" style={{ borderColor: 'var(--border-color)' }}>

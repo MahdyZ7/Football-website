@@ -43,6 +43,7 @@ npm run db:reset
 | `npm run db:migrate:auth` | Add authentication tables | Upgrade from pre-auth version |
 | `npm run db:migrate:feedback` | Add feedback system tables | Add feedback feature |
 | `npm run db:migrate:ban-status` | Add player ban-state column | Upgrade older registrations |
+| `npm run db:migrate:registrant-ban` | Add `banned_users.registrant_banned` and `users.intra_login` | Required before deploying code that reads these columns |
 | `npm run db:migrate:site-config` | Add site configuration tables | Enable dynamic admin settings |
 | `npm run db:migrate:registration-features` | Add waitlist, reliability, rating history, and notification tables | Upgrade to current registration model |
 | `npm run db:migrate:legacy-user-links` | Backfill legacy `user_id` links on players, bans, and reliability events | Restore ownership/history for older rows |
@@ -206,6 +207,7 @@ npm run db:backup
 npm run db:migrate:auth
 npm run db:migrate:feedback
 npm run db:migrate:ban-status
+npm run db:migrate:registrant-ban
 npm run db:migrate:site-config
 npm run db:migrate:registration-features
 npm run db:migrate:legacy-user-links
