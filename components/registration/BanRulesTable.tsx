@@ -1,13 +1,20 @@
+'use client';
+
 import React from 'react';
-import { useSiteSettings } from '../../hooks/useSiteSettings';
-import { DEFAULT_SETTINGS } from '../../types/settings';
+import { useConfig } from '../../contexts/SiteConfigContext';
+
+function formatDuration(days: number): string {
+  if (days === 0) return 'No ban';
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
 
 export function BanRulesTable() {
-  const { data: settings = DEFAULT_SETTINGS } = useSiteSettings();
+  const { config } = useConfig();
+  const { banDurations, gracePeriodMinutes, lateThresholdMinutes } = config;
 
   return (
     <div
-      className="max-w-4xl mx-auto mb-12 rounded-lg shadow-md overflow-hidden"
+      className="max-w-4xl mx-auto mb-12 rounded-lg shadow-[0_1px_2px_var(--shadow)] overflow-hidden"
       style={{ backgroundColor: 'var(--bg-card)' }}
     >
       <div className="px-6 py-4 border-b" style={{ borderColor: 'var(--border-color)' }}>
@@ -33,23 +40,23 @@ export function BanRulesTable() {
                 Cancel reservation
               </td>
               <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>
-                {settings.tig_cancel_days} days (or {settings.tig_cancel_gameday_days} days if on game day after 5 PM)
+                {formatDuration(banDurations.CANCEL)} (or {formatDuration(banDurations.CANCEL_GAME_DAY)} if on game day after {config.gameDayBanThresholdHour}:00)
               </td>
             </tr>
             <tr className="border-b" style={{ borderColor: 'var(--border-color)' }}>
               <td className="px-4 py-3 font-medium" style={{ color: 'var(--text-primary)' }}>
-                Not ready when booking time starts (&lt; 15 mins late)
+                Not ready when booking time starts
               </td>
               <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>
-                {settings.tig_late_short_days} days
+                {formatDuration(banDurations.NOT_READY)}
               </td>
             </tr>
             <tr className="border-b" style={{ borderColor: 'var(--border-color)' }}>
               <td className="px-4 py-3 font-medium" style={{ color: 'var(--text-primary)' }}>
-                Late &gt; 15 minutes
+                Late {">"} {lateThresholdMinutes} minutes
               </td>
               <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>
-                {settings.tig_late_long_days} days
+                {formatDuration(banDurations.LATE)}
               </td>
             </tr>
             <tr>
@@ -57,7 +64,7 @@ export function BanRulesTable() {
                 No Show without notice
               </td>
               <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>
-                {settings.tig_noshow_days} days
+                {formatDuration(banDurations.NO_SHOW)}
               </td>
             </tr>
           </tbody>
@@ -65,7 +72,7 @@ export function BanRulesTable() {
       </div>
       <div className="px-6 py-4 bg-blue-50 dark:bg-blue-900/20 border-t" style={{ borderColor: 'var(--border-color)' }}>
         <p className="text-sm text-center" style={{ color: 'var(--text-secondary)' }}>
-          <strong>Note:</strong> You can remove your registration without a ban within 15 minutes of registering.
+          <strong>Note:</strong> You can remove your registration without a ban within {gracePeriodMinutes} minutes of registering.
         </p>
       </div>
     </div>

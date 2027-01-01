@@ -14,9 +14,8 @@ import AdminFeedback from './AdminFeedback';
 import AdminTournamentVotes from './AdminTournamentVotes';
 import AdminLogsTab from './AdminLogs';
 import AdminSettings from './AdminSettings';
-import AdminRestorePoints from './AdminRestorePoints';
 
-type TabKey = 'users' | 'banned' | 'feedback' | 'votes' | 'logs' | 'settings' | 'restore';
+type TabKey = 'users' | 'banned' | 'feedback' | 'votes' | 'logs' | 'settings';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'users', label: 'Users' },
@@ -25,7 +24,6 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'votes', label: 'Votes' },
   { key: 'logs', label: 'Logs' },
   { key: 'settings', label: 'Settings' },
-  { key: 'restore', label: 'Restore Points' },
 ];
 
 const AdminDashboard: React.FC = () => {
@@ -43,11 +41,11 @@ const AdminDashboard: React.FC = () => {
   // Loading state
   if (sessionStatus === 'loading') {
     return (
-      <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
+      <div className="min-h-screen flex flex-col paper">
         <Navbar />
         <main className="flex-1 pt-24 pb-8 px-4 md:px-8">
           <div className="max-w-7xl mx-auto">
-            <div className="rounded-lg shadow-md p-8" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] p-8" style={{ backgroundColor: 'var(--bg-card)' }}>
               <div className="space-y-4">
                 <Skeleton width="60%" height={32} />
                 <Skeleton width="100%" height={48} />
@@ -64,11 +62,11 @@ const AdminDashboard: React.FC = () => {
   // Not authorized
   if (!session?.user?.isAdmin) {
     return (
-      <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
+      <div className="min-h-screen flex flex-col paper">
         <Navbar />
         <main className="flex-1 pt-24 pb-8 px-4 md:px-8">
           <div className="max-w-2xl mx-auto">
-            <div className="rounded-lg shadow-md p-8 text-center" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] p-8 text-center" style={{ backgroundColor: 'var(--bg-card)' }}>
               <h1 className="text-3xl font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
                 Admin Access Required
               </h1>
@@ -89,7 +87,7 @@ const AdminDashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div className="min-h-screen flex flex-col paper">
       <Navbar />
 
       <main className="flex-1 pt-24 pb-8 px-4 md:px-8">
@@ -129,7 +127,6 @@ const AdminDashboard: React.FC = () => {
           {activeTab === 'votes' && <AdminTournamentVotes />}
           {activeTab === 'logs' && <AdminLogsTab />}
           {activeTab === 'settings' && <AdminSettings />}
-          {activeTab === 'restore' && <AdminRestorePoints />}
         </div>
       </main>
 

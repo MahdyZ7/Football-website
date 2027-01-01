@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEditName } from './useQueries';
 import { toast } from 'sonner';
 
@@ -10,6 +11,7 @@ type RemovalReason = '' | 'CANCEL' | 'CANCEL_GAME_DAY' | 'NOT_READY' | 'LATE' | 
  * Single Responsibility: Handle player modification operations
  */
 export function usePlayerManagement() {
+  const queryClient = useQueryClient();
   const onSuccess = useCallback((message: string, type: 'success' | 'error' | 'info') => {
     if (type === 'success') toast.success(message);
     else if (type === 'error') toast.error(message);
@@ -17,6 +19,7 @@ export function usePlayerManagement() {
   }, []);
   const [showRemoveDialog, setShowRemoveDialog] = useState(false);
   const [removeReason, setRemoveReason] = useState<RemovalReason>('');
+  const [banRegistrant, setBanRegistrant] = useState(false);
   const [targetIntra, setTargetIntra] = useState("");
 
   const [showEditNameDialog, setShowEditNameDialog] = useState(false);
@@ -44,7 +47,7 @@ export function usePlayerManagement() {
         const response = await fetch("/api/admin/remove-player", {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ intra, reason: removeReason })
+          body: JSON.stringify({ intra, reason: removeReason, banRegistrant })
         });
 
         if (!response.ok) {
@@ -71,17 +74,25 @@ export function usePlayerManagement() {
         onSuccess(data.message, 'success');
       }
 
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['playerHistory'] });
+      queryClient.invalidateQueries({ queryKey: ['bannedUsers'] });
+      queryClient.invalidateQueries({ queryKey: ['adminBanned'] });
+      queryClient.invalidateQueries({ queryKey: ['adminLogs'] });
+
       setShowRemoveDialog(false);
       setRemoveReason('');
+      setBanRegistrant(false);
       setTargetIntra("");
-    } catch (error: any) {
-      onSuccess(error.message || "Failed to remove registration", 'error');
+    } catch (error: unknown) {
+      onSuccess(error instanceof Error ? error.message : "Failed to remove registration", 'error');
     }
-  }, [removeReason, session, onSuccess]);
+  }, [removeReason, banRegistrant, session, onSuccess, queryClient]);
 
   const closeRemovalDialog = useCallback(() => {
     setShowRemoveDialog(false);
     setRemoveReason('');
+    setBanRegistrant(false);
     setTargetIntra("");
   }, []);
 
@@ -105,14 +116,15 @@ export function usePlayerManagement() {
       });
 
       onSuccess('Name updated successfully!', 'success');
+      queryClient.invalidateQueries({ queryKey: ['playerHistory'] });
       setShowEditNameDialog(false);
       setEditNameValue("");
       setEditNameIntra("");
-    } catch (error: any) {
-      const errorMessage = error.response?.data?.error || "Failed to update name";
+    } catch (error: unknown) {
+      const errorMessage = (error instanceof Error ? error.message : null) || "Failed to update name";
       onSuccess(errorMessage, 'error');
     }
-  }, [editNameValue, editNameIntra, editNameMutation, onSuccess]);
+  }, [editNameValue, editNameIntra, editNameMutation, onSuccess, queryClient]);
 
   const closeEditNameDialog = useCallback(() => {
     setShowEditNameDialog(false);
@@ -124,8 +136,10 @@ export function usePlayerManagement() {
     // Removal state
     showRemoveDialog,
     removeReason,
+    banRegistrant,
     targetIntra,
     setRemoveReason,
+    setBanRegistrant,
     initiateRemoval,
     handleSelfRemove,
     closeRemovalDialog,

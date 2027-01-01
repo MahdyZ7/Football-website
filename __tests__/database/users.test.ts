@@ -3,7 +3,7 @@
  * Tests user registration, verification, and admin operations
  */
 
-import { getTestPool, createTestUser, createTestPlayer, cleanupTestData, getAllRecords } from '../helpers/testUtils';
+import { getTestPool, createTestUser, createTestPlayer, cleanupTestData } from '../helpers/testUtils';
 
 describe('User Management', () => {
   beforeEach(async () => {
@@ -124,8 +124,8 @@ describe('User Management', () => {
       const pool = getTestPool();
 
       const result = await pool.query(
-        `INSERT INTO users (email, name, role, is_admin) VALUES ($1, $2, $3, $4) RETURNING role, is_admin`,
-        ['admin@example.com', 'Admin', 'admin', true]
+        `INSERT INTO users (email, name, role) VALUES ($1, $2, $3) RETURNING role, (role = 'admin') AS is_admin`,
+        ['admin@example.com', 'Admin', 'admin']
       );
 
       expect(result.rows[0].role).toBe('admin');
@@ -255,7 +255,7 @@ describe('User Management', () => {
       const waitlistStart = Math.max(0, result.rows.length - 3);
       const waitlistPlayers = result.rows.slice(waitlistStart);
 
-      waitlistPlayers.forEach((player: any, index: number) => {
+      waitlistPlayers.forEach((player: { intra: string }, index: number) => {
         expect(player.intra).toBe(`user${24 - 2 + index}`);
       });
     });

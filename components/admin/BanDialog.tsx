@@ -1,52 +1,42 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Input';
-import { useSiteSettings } from '../../hooks/useSiteSettings';
-import { DEFAULT_SETTINGS } from '../../types/settings';
+import RegisteredBy from './RegisteredBy';
+import BanRegistrantCheckbox from './BanRegistrantCheckbox';
+import { Registrant } from '../../types/user';
+import { useConfig } from '../../contexts/SiteConfigContext';
 
 interface BanTarget {
   name: string;
   intra: string;
+  registered_by?: Registrant | null;
 }
 
 interface BanDialogProps {
-  isOpen: boolean;
-  targetUser: BanTarget | null;
-  onConfirm: (banData: { userId: string; reason: string; duration: string }) => void;
+  targetUser: BanTarget;
+  onConfirm: (banData: { userId: string; reason: string; duration: string; banRegistrant: boolean }) => void;
   onCancel: () => void;
   isPending: boolean;
 }
 
-const BanDialog: React.FC<BanDialogProps> = ({ isOpen, targetUser, onConfirm, onCancel, isPending }) => {
-  const { data: settings = DEFAULT_SETTINGS } = useSiteSettings();
+const BanDialog: React.FC<BanDialogProps> = ({ targetUser, onConfirm, onCancel, isPending }) => {
+  const { config } = useConfig();
+  const banReasons = useMemo(() => [
+    { label: 'Select a reason...', value: '', duration: 7 },
+    { label: 'Not ready when booking time starts', value: 'Not ready when booking time starts', duration: config.banDurations.NOT_READY },
+    { label: 'Cancel reservation', value: 'Cancel reservation', duration: config.banDurations.CANCEL },
+    { label: `Late > ${config.lateThresholdMinutes} minutes`, value: `Late > ${config.lateThresholdMinutes} minutes`, duration: config.banDurations.LATE },
+    { label: `Cancel reservation on game day after ${config.gameDayBanThresholdHour}:00`, value: `Cancel reservation on game day after ${config.gameDayBanThresholdHour}:00`, duration: config.banDurations.CANCEL_GAME_DAY },
+    { label: 'No Show without notice', value: 'No Show without notice', duration: config.banDurations.NO_SHOW },
+    { label: 'Custom reason', value: 'custom', duration: 7 },
+  ], [config.banDurations, config.lateThresholdMinutes, config.gameDayBanThresholdHour]);
   const [reason, setReason] = useState('');
   const [customReason, setCustomReason] = useState('');
   const [duration, setDuration] = useState(7);
   const [isCustom, setIsCustom] = useState(false);
-
-  const banReasons = [
-    { label: 'Select a reason...', value: '', duration: 7 },
-    { label: 'Not ready when booking time starts', value: 'Not ready when booking time starts', duration: settings.tig_late_short_days },
-    { label: 'Cancel reservation', value: 'Cancel reservation', duration: settings.tig_cancel_days },
-    { label: 'Late > 15 minutes', value: 'Late > 15 minutes', duration: settings.tig_late_long_days },
-    { label: 'Cancel reservation on game day after 5 PM', value: 'Cancel reservation on game day after 5 PM', duration: settings.tig_cancel_gameday_days },
-    { label: 'No Show without notice', value: 'No Show without notice', duration: settings.tig_noshow_days },
-    { label: 'Custom reason', value: 'custom', duration: 7 },
-  ];
-
-  // Reset form when dialog opens with a new target
-  useEffect(() => {
-    if (isOpen) {
-      setReason('');
-      setCustomReason('');
-      setDuration(7);
-      setIsCustom(false);
-    }
-  }, [isOpen, targetUser?.intra]);
-
-  if (!isOpen || !targetUser) return null;
+  const [banRegistrant, setBanRegistrant] = useState(false);
 
   const handleReasonChange = (value: string) => {
     const selected = banReasons.find(r => r.value === value);
@@ -71,6 +61,7 @@ const BanDialog: React.FC<BanDialogProps> = ({ isOpen, targetUser, onConfirm, on
       userId: targetUser.intra,
       reason: finalReason,
       duration: duration.toString(),
+      banRegistrant,
     });
   };
 
@@ -92,14 +83,14 @@ const BanDialog: React.FC<BanDialogProps> = ({ isOpen, targetUser, onConfirm, on
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[9998] animate-fadeIn"
+        className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-sm z-[9998] animate-fadeIn"
         onClick={onCancel}
       />
 
       {/* Dialog */}
       <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
         <div
-          className="rounded-xl shadow-2xl max-w-lg w-full animate-scaleIn"
+          className="rounded-lg shadow-[0_24px_48px_var(--shadow)] max-w-lg w-full animate-scaleIn"
           style={{ backgroundColor: 'var(--bg-card)' }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -120,6 +111,10 @@ const BanDialog: React.FC<BanDialogProps> = ({ isOpen, targetUser, onConfirm, on
               <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>Banning user:</div>
               <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {targetUser.name} ({targetUser.intra})
+              </div>
+              <div className="mt-2 text-sm">
+                <span style={{ color: 'var(--text-secondary)' }}>Registered by: </span>
+                <RegisteredBy registrant={targetUser.registered_by} />
               </div>
             </div>
 
@@ -165,6 +160,12 @@ const BanDialog: React.FC<BanDialogProps> = ({ isOpen, targetUser, onConfirm, on
                 </div>
               )}
             </div>
+
+            <BanRegistrantCheckbox
+              registrant={targetUser.registered_by}
+              checked={banRegistrant}
+              onChange={setBanRegistrant}
+            />
 
             {/* Actions */}
             <div className="flex gap-3 justify-end pt-2 border-t" style={{ borderColor: 'var(--border-color)' }}>

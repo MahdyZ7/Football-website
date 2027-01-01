@@ -33,6 +33,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     const client = await pool.connect();
+    let previousName: string;
 
     try {
       // Check if the player exists and belongs to the current user
@@ -76,23 +77,25 @@ export async function PATCH(req: NextRequest) {
         [sanitizedName, sanitizedIntra]
       );
 
-      // Log the action
-      await logAdminAction(
-        session.user.id,
-        'name_edit',
-        sanitizedIntra,
-        sanitizedName,
-        `Name changed from "${player.name}" to "${sanitizedName}" (within 15-minute grace period)`
-      );
-
-      return NextResponse.json({
-        success: true,
-        message: "Name updated successfully",
-        newName: sanitizedName
-      }, { status: 200 });
+      previousName = player.name;
     } finally {
       client.release();
     }
+
+    // Logging uses the pool, so run it after releasing our own connection
+    await logAdminAction(
+      session.user.id,
+      'name_edit',
+      sanitizedIntra,
+      sanitizedName,
+      `Name changed from "${previousName}" to "${sanitizedName}" (within 15-minute grace period)`
+    );
+
+    return NextResponse.json({
+      success: true,
+      message: "Name updated successfully",
+      newName: sanitizedName
+    }, { status: 200 });
   } catch (error) {
     console.error("Error editing name:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

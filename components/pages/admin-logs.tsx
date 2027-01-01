@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 import Navbar from './Navbar';
@@ -10,7 +12,7 @@ import { AdminLog } from '../../types/user';
 
 /**
  * AdminLogs Component
- * Single Responsibility: Display public admin action logs
+ * Single Responsibility: Display admin action logs for admins
  *
  * Business logic extracted to custom hooks:
  * - useAdminLogsFormatter: Format timestamps and action colors
@@ -20,7 +22,7 @@ const AdminLogs: React.FC = () => {
   const { formatTimestamp, getActionColorClass, formatActionName } = useAdminLogsFormatter();
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div className="min-h-screen flex flex-col paper">
       <Navbar />
 
       {/* Main Content Area */}
@@ -30,7 +32,7 @@ const AdminLogs: React.FC = () => {
             Admin Action Logs
           </h1>
           <p className="text-center mb-8" style={{ color: 'var(--text-secondary)' }}>
-            Public log of all administrative actions performed on the system
+            Review the most recent administrative actions performed on the system
           </p>
 
           {/* Back Link */}
@@ -41,7 +43,7 @@ const AdminLogs: React.FC = () => {
           </div>
 
           {loading ? (
-            <div className="rounded-lg shadow-md overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -60,13 +62,13 @@ const AdminLogs: React.FC = () => {
               </div>
             </div>
           ) : error ? (
-            <div className="rounded-lg shadow-md p-6 text-center bg-red-500 text-white mb-8">
+            <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] p-6 text-center bg-red-500 text-white mb-8">
               <p className="font-medium">Failed to load admin logs</p>
             </div>
           ) : (
             <>
               {/* Admin Logs Card */}
-              <div className="rounded-lg shadow-md overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+              <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                 <div className="px-6 py-4 border-b" style={{ borderColor: 'var(--border-color)' }}>
                   <h3 className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
                     Recent Admin Actions ({logs.length})
@@ -191,8 +193,8 @@ const AdminLogs: React.FC = () => {
                 backgroundColor: 'var(--bg-card)',
                 color: 'var(--text-secondary)'
               }}>
-                <strong>Note:</strong> This page shows the last 100 admin actions for transparency.
-                All administrative actions are automatically logged and publicly viewable.
+                <strong>Note:</strong> This page shows the last 100 admin actions.
+                All administrative actions are automatically logged for audit purposes.
               </div>
             </>
           )}

@@ -1,18 +1,20 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import Navbar from './Navbar';
 import Footer from './footer';
 import { Button } from '../ui/Button';
+import { Scale, Trash2, ClipboardList, Undo2 } from 'lucide-react';
 import { TeamCardSkeleton } from '../Skeleton';
-import { GuaranteedSpot } from '../../types/user';
 import { useUsers } from '../../hooks/useQueries';
-import { useSiteSettings } from '../../hooks/useSiteSettings';
+import { useConfig } from '../../contexts/SiteConfigContext';
 import { useTeamManagement } from '../../hooks/useTeamManagement';
 import { useTeamBalance } from '../../hooks/useTeamBalance';
 import { usePlayerRating } from '../../hooks/usePlayerRating';
+import { toast } from 'sonner';
 import { useSessionStorage } from '../../hooks/useSessionStorage';
 import { PlayerCard } from '../teams/PlayerCard';
 import { TeamRoster } from '../teams/TeamRoster';
@@ -36,21 +38,21 @@ import { TeamRoster } from '../teams/TeamRoster';
 
 const TeamsImproved: React.FC = () => {
   const router = useRouter();
-  const { data: settings } = useSiteSettings();
-  const defaultMode = settings?.default_num_teams === 2 ? 2 : 3;
-  const [teamMode, setTeamMode] = useState<2 | 3>(defaultMode);
+  const { status: sessionStatus } = useSession();
+  const { config } = useConfig();
+  const [teamMode, setTeamMode] = useState<2 | 3>(config.defaultTeamMode);
   const { data: registeredUsers = [], isLoading: loading, error: usersError } = useUsers();
-
-  const guaranteedSpot = settings?.main_list_size ?? GuaranteedSpot;
 
   // Custom hooks for business logic
   const teamManagement = useTeamManagement({
     registeredUsers,
     teamMode,
-    guaranteedSpot,
+    guaranteedSpot: config.guaranteedSpots,
+    playersPerTeam2Mode: config.playersPerTeam2Mode,
+    playersPerTeam3Mode: config.playersPerTeam3Mode,
   });
 
-  const { autoBalance } = useTeamBalance(teamMode);
+  const { autoBalance } = useTeamBalance(teamMode, config.playersPerTeam2Mode, config.playersPerTeam3Mode);
 
   const { updatePlayerRating } = usePlayerRating({
     availablePlayers: teamManagement.availablePlayers,
@@ -76,26 +78,18 @@ const TeamsImproved: React.FC = () => {
     }
   );
 
-  // Load saved state once the session storage hook has initialized.
-  // Use a ref to ensure we only apply the persisted state once to avoid
-  // repeatedly re-applying it and causing a render loop.
-  const restoredRef = useRef(false);
-
-  useEffect(() => {
-    // Only apply a persisted storedValue if it actually came from sessionStorage.
-    if (!isInitialized || loading || restoredRef.current || !hasStoredValue) return;
-
-    if (storedValue) {
-      teamManagement.setTeam1(storedValue.team1);
-      teamManagement.setTeam2(storedValue.team2);
-      teamManagement.setTeam3(storedValue.team3);
-      teamManagement.setAvailablePlayers(storedValue.availablePlayers);
-      // Note: discardedPlayers is managed internally by useTeamManagement
-      if (storedValue.teamMode) setTeamMode(storedValue.teamMode);
-    }
-
-    restoredRef.current = true;
-  }, [storedValue, isInitialized, loading, hasStoredValue]);
+  // Restore the previous session's team arrangement once, during render.
+  // Setting state during render is the React-recommended alternative to
+  // "load-from-external-on-mount" effects (avoids cascading re-renders).
+  const [hasRestored, setHasRestored] = useState(false);
+  if (!hasRestored && isInitialized && !loading && hasStoredValue && storedValue) {
+    setHasRestored(true);
+    teamManagement.setTeam1(storedValue.team1);
+    teamManagement.setTeam2(storedValue.team2);
+    teamManagement.setTeam3(storedValue.team3);
+    teamManagement.setAvailablePlayers(storedValue.availablePlayers);
+    if (storedValue.teamMode) setTeamMode(storedValue.teamMode);
+  }
 
   // Save state whenever teams change (only after initialization)
   useEffect(() => {
@@ -118,6 +112,8 @@ const TeamsImproved: React.FC = () => {
     teamManagement.discardedPlayers,
     teamMode,
     isInitialized,
+    loading,
+    setValue,
   ]);
 
   // Auto-balance handler
@@ -132,6 +128,22 @@ const TeamsImproved: React.FC = () => {
     teamManagement.setTeam2(result.team2);
     teamManagement.setTeam3(result.team3);
     teamManagement.setAvailablePlayers(result.remaining);
+
+    // Fire-and-forget snapshot save (non-blocking)
+    if (sessionStatus === 'authenticated') {
+      fetch('/api/team-snapshots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          teamMode,
+          source: 'auto_balance',
+          teams: [result.team1, result.team2, ...(teamMode === 3 ? [result.team3] : [])],
+        }),
+      }).catch((error) => {
+        console.error('Failed to save team snapshot:', error);
+        toast.error('Failed to save team snapshot');
+      });
+    }
   };
 
   // Toggle team mode (2 or 3 teams)
@@ -169,8 +181,7 @@ const TeamsImproved: React.FC = () => {
   if (loading) {
     return (
       <div
-        className="min-h-screen flex flex-col"
-        style={{ backgroundColor: 'var(--bg-primary)' }}
+        className="min-h-screen flex flex-col paper"
       >
         <Navbar />
         <main className="flex-1 pt-24 pb-8 px-4 md:px-8">
@@ -193,8 +204,7 @@ const TeamsImproved: React.FC = () => {
   if (usersError) {
     return (
       <div
-        className="min-h-screen flex flex-col"
-        style={{ backgroundColor: 'var(--bg-primary)' }}
+        className="min-h-screen flex flex-col paper"
       >
         <Navbar />
         <main className="flex-1 pt-24 pb-8 px-4 md:px-8">
@@ -205,7 +215,7 @@ const TeamsImproved: React.FC = () => {
             >
               Team Selection
             </h1>
-            <div className="rounded-lg shadow-md p-6 text-center bg-red-500 text-white">
+            <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] p-6 text-center bg-red-500 text-white">
               <p className="font-medium">Error loading players. Please refresh the page.</p>
             </div>
           </div>
@@ -217,8 +227,7 @@ const TeamsImproved: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen flex flex-col"
-      style={{ backgroundColor: 'var(--bg-primary)' }}
+      className="min-h-screen flex flex-col paper"
     >
       <Navbar />
 
@@ -282,14 +291,14 @@ const TeamsImproved: React.FC = () => {
 
             {/* Action Buttons */}
             <div className="flex flex-wrap gap-3 justify-center">
-              <Button onClick={handleAutoBalance} variant="primary" size="lg">
-                ⚖️ Auto Balance
+              <Button onClick={handleAutoBalance} variant="primary" size="lg" icon={<Scale size={18} />}>
+                Auto balance
               </Button>
-              <Button onClick={teamManagement.clearTeams} variant="secondary" size="lg">
-                🗑️ Clear All
+              <Button onClick={teamManagement.clearTeams} variant="outline" size="lg" icon={<Trash2 size={18} />}>
+                Clear teams
               </Button>
-              <Button onClick={navigateToRoster} variant="primary" size="lg">
-                📋 View Roster
+              <Button onClick={navigateToRoster} variant="accent" size="lg" icon={<ClipboardList size={18} />}>
+                View roster
               </Button>
             </div>
           </div>
@@ -380,14 +389,14 @@ const TeamsImproved: React.FC = () => {
           {/* Waiting List */}
           {teamManagement.waitingListPlayers.length > 0 && (
             <div
-              className="rounded-lg shadow-md p-6 mb-8"
+              className="rounded-lg shadow-[0_1px_2px_var(--shadow)] p-6 mb-8"
               style={{ backgroundColor: 'var(--bg-card)' }}
             >
               <h3 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
                 ⏳ Waiting List ({teamManagement.waitingListPlayers.length})
               </h3>
               <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
-                Players beyond the first {guaranteedSpot}
+                Players beyond the first {config.guaranteedSpots}
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {teamManagement.waitingListPlayers.map((player, index) => (
@@ -397,7 +406,7 @@ const TeamsImproved: React.FC = () => {
                     style={{ backgroundColor: 'var(--bg-secondary)' }}
                   >
                     <span className="flex-shrink-0 px-2 py-1 rounded bg-ft-accent text-white text-xs font-bold">
-                      #{guaranteedSpot + index + 1}
+                      #{config.guaranteedSpots + index + 1}
                     </span>
                     <span className="truncate text-sm" style={{ color: 'var(--text-primary)' }}>
                       {player.name}
@@ -411,11 +420,11 @@ const TeamsImproved: React.FC = () => {
           {/* Discarded Players Section */}
           {teamManagement.discardedPlayers.length > 0 && (
             <div
-              className="rounded-lg shadow-md p-6 mb-8"
+              className="rounded-lg shadow-[0_1px_2px_var(--shadow)] p-6 mb-8"
               style={{ backgroundColor: 'var(--bg-card)' }}
             >
               <h3 className="text-xl font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
-                🗑️ Discarded Players ({teamManagement.discardedPlayers.length})
+                Discarded players ({teamManagement.discardedPlayers.length})
               </h3>
               <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
                 Players who did not show up
@@ -437,11 +446,12 @@ const TeamsImproved: React.FC = () => {
                     </div>
                     <button
                       onClick={() => teamManagement.reAddPlayer(player)}
-                      className="ml-3 w-10 h-10 rounded-full bg-green-500 hover:bg-green-600 text-white font-bold
+                      className="ml-3 w-10 h-10 rounded-full bg-ft-primary hover:bg-ft-secondary text-white
                                  transition-colors flex items-center justify-center"
                       title="Re-add player to available list"
+                      aria-label={`Re-add ${player.name} to available players`}
                     >
-                      ↩️
+                      <Undo2 size={18} aria-hidden="true" />
                     </button>
                   </div>
                 ))}

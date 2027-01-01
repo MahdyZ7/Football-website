@@ -3,7 +3,11 @@ import { NextRequest, NextResponse } from 'next/server';
 export async function GET(req: NextRequest) {
   // Verify this is from Vercel Cron
   const authHeader = req.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) {
+    console.error('CRON_SECRET not configured');
+  }
+  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -19,5 +23,5 @@ export async function GET(req: NextRequest) {
   });
 
   const result = await response.json();
-  return NextResponse.json(result);
+  return NextResponse.json(result, { status: response.status });
 }

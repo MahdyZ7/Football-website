@@ -7,11 +7,13 @@ import { useUsers, useAdminDeleteUser, useVerifyUser, useBanUser, useUnbanUser }
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import ConfirmDialog from '../ConfirmDialog';
 import BanDialog from './BanDialog';
+import RegisteredBy, { registrantLabel } from './RegisteredBy';
+import { User } from '../../types/user';
 import { toast } from 'sonner';
 
 const AdminUserManagement: React.FC = () => {
   const { confirmDialog, showConfirm, closeConfirm } = useConfirmDialog();
-  const [banTarget, setBanTarget] = useState<{ name: string; intra: string } | null>(null);
+  const [banTarget, setBanTarget] = useState<Pick<User, 'name' | 'intra' | 'registered_by'> | null>(null);
 
   const { data: users = [], isLoading: usersLoading, error: usersError } = useUsers();
   const deleteUserMutation = useAdminDeleteUser();
@@ -44,7 +46,7 @@ const AdminUserManagement: React.FC = () => {
     );
   };
 
-  const handleBanConfirm = (banData: { userId: string; reason: string; duration: string }) => {
+  const handleBanConfirm = (banData: { userId: string; reason: string; duration: string; banRegistrant: boolean }) => {
     banUserMutation.mutate(banData, {
       onSuccess: () => {
         toast.success('User banned successfully');
@@ -54,10 +56,10 @@ const AdminUserManagement: React.FC = () => {
     });
   };
 
-  const handleQuickBan = (user: { name: string; intra: string }) => {
+  const handleQuickBan = (user: User) => {
     showConfirm({
       title: 'Quick Ban (2 days)',
-      message: `Ban "${user.name}" (${user.intra}) for 2 days with reason "Quick ban"?`,
+      message: `Ban "${user.name}" (${user.intra}) for 2 days with reason "Quick ban"? Registered by: ${registrantLabel(user.registered_by)}.`,
       type: 'warning',
       onConfirm: () => {
         banUserMutation.mutate(
@@ -71,13 +73,13 @@ const AdminUserManagement: React.FC = () => {
     });
   };
 
-  const handleUnban = (user: { name: string; intra: string; user_id?: string }) => {
+  const handleUnban = (user: { name: string; intra: string }) => {
     showConfirm({
       title: 'Unban User',
       message: `Are you sure you want to unban "${user.name}" (${user.intra})?`,
       type: 'info',
       onConfirm: () => {
-        unbanUserMutation.mutate(user.user_id || user.intra, {
+        unbanUserMutation.mutate(user.intra, {
           onSuccess: () => toast.success('User unbanned successfully'),
           onError: () => toast.error('Failed to unban user'),
         });
@@ -92,7 +94,7 @@ const AdminUserManagement: React.FC = () => {
       </h2>
 
       {usersLoading && (
-        <div className="rounded-lg shadow-md overflow-hidden mb-8" style={{ backgroundColor: 'var(--bg-card)' }}>
+        <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] overflow-hidden mb-8" style={{ backgroundColor: 'var(--bg-card)' }}>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -103,10 +105,11 @@ const AdminUserManagement: React.FC = () => {
                   <th className="px-4 py-3 text-left"><Skeleton width="60%" height={20} /></th>
                   <th className="px-4 py-3 text-left"><Skeleton width="60%" height={20} /></th>
                   <th className="px-4 py-3 text-left"><Skeleton width="60%" height={20} /></th>
+                  <th className="px-4 py-3 text-left"><Skeleton width="60%" height={20} /></th>
                 </tr>
               </thead>
               <tbody>
-                <TableRowSkeleton columns={6} rows={8} />
+                <TableRowSkeleton columns={7} rows={8} />
               </tbody>
             </table>
           </div>
@@ -118,7 +121,7 @@ const AdminUserManagement: React.FC = () => {
         </div>
       )}
 
-      <div className="rounded-lg shadow-md overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+      <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
         {/* Desktop Table */}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full">
@@ -126,9 +129,10 @@ const AdminUserManagement: React.FC = () => {
               <tr>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Name</th>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Intra</th>
+                <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Registered by</th>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Status</th>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Verified</th>
-                <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Registered</th>
+                <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Date</th>
                 <th className="px-4 py-3 text-left font-semibold" style={{ color: 'var(--text-secondary)' }}>Actions</th>
               </tr>
             </thead>
@@ -144,10 +148,17 @@ const AdminUserManagement: React.FC = () => {
                     )}
                   </td>
                   <td className="px-4 py-3" style={{ color: 'var(--text-primary)' }}>{user.intra}</td>
+                  <td className="px-4 py-3 text-sm">
+                    <RegisteredBy registrant={user.registered_by} />
+                  </td>
                   <td className="px-4 py-3">
                     {user.is_banned ? (
                       <span className="px-2 py-1 text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 rounded">
                         Banned
+                      </span>
+                    ) : user.registration_status === 'waitlisted' ? (
+                      <span className="px-2 py-1 text-xs font-medium bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 rounded">
+                        Waitlist #{user.waitlist_position ?? '-'}
                       </span>
                     ) : (
                       <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded">
@@ -172,7 +183,7 @@ const AdminUserManagement: React.FC = () => {
                     <div className="flex flex-wrap gap-2">
                       {user.is_banned ? (
                         <Button
-                          onClick={() => handleUnban({ name: user.name, intra: user.intra, user_id: user.user_id })}
+                          onClick={() => handleUnban({ name: user.name, intra: user.intra })}
                           variant="success"
                           size="sm"
                           loading={unbanUserMutation.isPending}
@@ -182,7 +193,7 @@ const AdminUserManagement: React.FC = () => {
                       ) : (
                         <>
                           <Button
-                            onClick={() => setBanTarget({ name: user.name, intra: user.intra })}
+                            onClick={() => setBanTarget(user)}
                             variant="primary"
                             size="sm"
                             className="bg-ft-accent hover:bg-orange-600"
@@ -190,7 +201,7 @@ const AdminUserManagement: React.FC = () => {
                             Ban
                           </Button>
                           <Button
-                            onClick={() => handleQuickBan({ name: user.name, intra: user.intra })}
+                            onClick={() => handleQuickBan(user)}
                             variant="secondary"
                             size="sm"
                           >
@@ -249,10 +260,14 @@ const AdminUserManagement: React.FC = () => {
                   {new Date(user.created_at).toLocaleDateString()}
                 </span>
               </div>
+              <div className="mb-3 text-sm">
+                <span style={{ color: 'var(--text-secondary)' }}>Registered by: </span>
+                <RegisteredBy registrant={user.registered_by} />
+              </div>
               <div className="flex gap-2 flex-wrap">
                 {user.is_banned ? (
                   <Button
-                    onClick={() => handleUnban({ name: user.name, intra: user.intra, user_id: user.user_id })}
+                    onClick={() => handleUnban({ name: user.name, intra: user.intra })}
                     variant="success"
                     size="sm"
                     loading={unbanUserMutation.isPending}
@@ -263,7 +278,7 @@ const AdminUserManagement: React.FC = () => {
                 ) : (
                   <>
                     <Button
-                      onClick={() => setBanTarget({ name: user.name, intra: user.intra })}
+                      onClick={() => setBanTarget(user)}
                       variant="primary"
                       size="sm"
                       className="bg-ft-accent hover:bg-orange-600"
@@ -272,7 +287,7 @@ const AdminUserManagement: React.FC = () => {
                       Ban
                     </Button>
                     <Button
-                      onClick={() => handleQuickBan({ name: user.name, intra: user.intra })}
+                      onClick={() => handleQuickBan(user)}
                       variant="secondary"
                       size="sm"
                       fullWidth
@@ -296,13 +311,14 @@ const AdminUserManagement: React.FC = () => {
         </div>
       </div>
 
-      <BanDialog
-        isOpen={banTarget !== null}
-        targetUser={banTarget}
-        onConfirm={handleBanConfirm}
-        onCancel={() => setBanTarget(null)}
-        isPending={banUserMutation.isPending}
-      />
+      {banTarget && (
+        <BanDialog
+          targetUser={banTarget}
+          onConfirm={handleBanConfirm}
+          onCancel={() => setBanTarget(null)}
+          isPending={banUserMutation.isPending}
+        />
+      )}
 
       <ConfirmDialog
         isOpen={confirmDialog.isOpen}

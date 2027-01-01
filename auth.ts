@@ -3,6 +3,7 @@ import Google from "next-auth/providers/google"
 import GitHub from "next-auth/providers/github"
 import PostgresAdapter  from "@auth/pg-adapter"
 import pool from "./lib/utils/db"
+import { findAccountBan } from "./lib/utils/bans"
 
 // Custom 42 School OAuth Provider
 const FortyTwoProvider = {
@@ -15,6 +16,7 @@ const FortyTwoProvider = {
   },
   token: "https://api.intra.42.fr/oauth/token",
   userinfo: "https://api.intra.42.fr/v2/me",
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   profile(profile: any) {
     return {
       id: String(profile.id),
@@ -40,6 +42,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       clientId: process.env.GITHUB_ID!,
       clientSecret: process.env.GITHUB_SECRET!,
     }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     FortyTwoProvider as any,
   ],
   pages: {
@@ -58,14 +61,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.role = result.rows[0]?.role || 'user';
         session.user.isAdmin = result.rows[0]?.role === 'admin';
 
-        // Check if user is currently banned
-        const banResult = await pool.query(
-          'SELECT reason, banned_until FROM banned_users WHERE user_id = $1 AND banned_until > NOW()',
-          [user.id]
-        );
-        session.user.isBanned = banResult.rows.length > 0;
-        session.user.banReason = banResult.rows[0]?.reason;
-        session.user.bannedUntil = banResult.rows[0]?.banned_until;
+        const ban = await findAccountBan(pool, user.id);
+        session.user.isBanned = ban !== null;
+        session.user.banReason = ban?.reason;
+        session.user.bannedUntil = ban?.banned_until.toISOString();
       }
       return session;
     },
@@ -77,6 +76,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       } catch (error) {
         console.error('Error in signIn callback:', error);
         return false;
+      }
+    },
+  },
+  events: {
+    // Remember the 42 login so bans on that player also apply to their account
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== "42-school" || typeof profile?.login !== "string") return;
+      try {
+        await pool.query("UPDATE users SET intra_login = $1 WHERE id = $2", [profile.login.toLowerCase(), user.id]);
+      } catch (error) {
+        console.error("Error saving 42 login:", error);
       }
     },
   },
