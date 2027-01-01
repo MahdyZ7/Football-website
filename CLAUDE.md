@@ -12,7 +12,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run lint` - Run ESLint
 
 ### Database Commands (Production/Development)
-- `npm run db:setup` - Automated database setup (creates all required tables)
+- `npm run db:init` - Create the full schema from `scripts/init-database.sql` (auth, registration, feedback); then run `db:migrate:site-config` and the `db:migrate:tournament-votes` / `db:migrate:ranked-votes` scripts
+- `npm run db:setup` - Legacy setup; runs `db:migrate`, which creates only `players`, `money`, `expenses`, `inventory`, `banned_users` and `admin_logs`
 - `npm run db:migrate` - Manual database migration
 - `npm run db:migrate:auth` - Run authentication system migration
 - `npm run db:migrate:feedback` - Run feedback system migration
@@ -37,13 +38,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Architecture
 
-This is a Next.js 15 football club registration website using **App Router** architecture with **React Query** for data management.
+This is a Next.js 16 football club registration website using **App Router** architecture with **React Query** for data management.
 
 ### App Router Structure
 - `app/layout.tsx` - Root layout with QueryProvider, ErrorBoundary, ThemeProvider, and analytics
-- `app/page.tsx` - Main registration page with random component selection
+- `app/page.tsx` - Main registration page (renders `components/pages/home.tsx`)
 - `app/admin/page.tsx` - Admin dashboard for user management and banning
-- `app/teams/page.tsx` - Team selection interface with drag-and-drop functionality
+- `app/teams/page.tsx` - Team selection interface (button-based player assignment, auto-balance)
 - `app/admin-logs/page.tsx` - Admin action logging interface
 - `app/banned-players/page.tsx` - View and manage banned users
 - `app/feedback/page.tsx` - Public feedback submission and voting interface
@@ -54,14 +55,14 @@ All API routes use Next.js 13+ App Router format with NextRequest/NextResponse:
 - `app/api/register/route.ts` - Handle user registration/deletion with ban checking
 - `app/api/users/route.ts` - Fetch registered users
 - `app/api/allowed/route.ts` - Check if registration is currently allowed
-- `app/api/verify/route.ts` - Verify user credentials
+- `app/api/verify/route.ts` - Probes the 42 API with a fixed login; does not check the caller
 - `app/api/moneyDb/route.ts` - Financial tracking data
 - `app/api/banned-users/route.ts` - Public banned users list
 - `app/api/admin-logs/route.ts` - Admin action logs
 - `app/api/feedback/route.ts` - Public feedback submission and retrieval (approved only)
 - `app/api/feedback/vote/route.ts` - Vote on feedback submissions (upvote/downvote)
 - `app/api/admin/` - Protected admin endpoints:
-  - `auth/route.ts` - Admin authentication via Replit
+  - `auth/route.ts` - Reports whether the current NextAuth session has the admin role
   - `ban/route.ts` - Ban/unban users with logging
   - `banned/route.ts` - Admin-only banned users management
   - `users/route.ts` - Admin delete users
@@ -75,7 +76,7 @@ All API routes use Next.js 13+ App Router format with NextRequest/NextResponse:
 - **Custom Hooks**: `hooks/useQueries.ts` - Centralized data fetching and mutations
 - **Key Features**:
   - Automatic background refetching and caching
-  - Optimistic updates with automatic cache invalidation
+  - Mutations invalidate related queries on success (no optimistic updates)
   - Consistent loading states and error handling across all components
   - React Query DevTools for debugging (development only)
 
@@ -94,7 +95,7 @@ Located in `hooks/useQueries.ts`:
 
 ### Mutation Hooks
 All mutations automatically invalidate related queries:
-- `useRegisterUser()` - User registration with optimistic updates
+- `useRegisterUser()` - User registration
 - `useBanUser()` - Ban user with multi-cache invalidation
 - `useUnbanUser()` - Unban user with logging
 - `useAdminDeleteUser()` - Admin delete with logging
@@ -117,49 +118,19 @@ All mutations automatically invalidate related queries:
 **Tailwind CSS v4** is used throughout the application with a mobile-first, utility-first approach.
 
 #### CSS Files
-- `styles/globals.css` - **269 lines** (reduced from 1,022 lines)
-  - Tailwind v4 imports: `@import "tailwindcss";`
-  - Custom theme colors in `@theme` block
-  - CSS variables for light/dark theme support
-  - Toast notification styles (complex positioning)
-  - Special event toast styles
-- All page-specific CSS has been migrated to Tailwind utilities
+- `styles/globals.css` - Tailwind v4 import, `@theme` colors, light/dark CSS variables, base styles, `.ds-field`, `.paper`, animations
+- `components/home/home.module.css` - Home page styles (CSS module)
 
 #### Theme Configuration
-**File**: `tailwind.config.ts`
+Theme lives in `styles/globals.css`: `@theme` defines the `ft-*` utilities and palette, and `:root` / `[data-theme="dark"]` define the theme-aware variables (`--bg-primary`, `--bg-card`, `--text-primary`, `--border-color`, ...). Read the values there. Tailwind v4 does not load `tailwind.config.js`, and its colors are out of date, so don't edit it or copy from it.
 
-Custom colors:
-- `ft-primary`: #00babc (42 School teal)
-- `ft-secondary`: #00807e (dark teal)
-- `ft-accent`: #ff6b35 (orange accent)
-- `ft-dark`: #1a1a1a (dark background)
-
-Theme-aware CSS variables (support light/dark mode):
-```css
-[data-theme="light"] {
-  --bg-primary: #ffffff
-  --bg-secondary: #f6f9fc
-  --bg-card: #fff0d4
-  --text-primary: #525f7f
-  --text-secondary: #424f6f
-  /* ... */
-}
-
-[data-theme="dark"] {
-  --bg-primary: #1a1a1a
-  --bg-secondary: #2a2a2a
-  --bg-card: #3a3a3a
-  --text-primary: #e0e0e0
-  --text-secondary: #b0b0b0
-  /* ... */
-}
-```
+Identity: pitch green primary, training-bib orange accent, turf-green ink, on a crumpled-paper background.
 
 #### Consistent Design Patterns
 
 **Page Layout Structure** (use this for all pages):
 ```tsx
-<div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
+<div className="min-h-screen flex flex-col paper">
   <Navbar />
   <main className="flex-1 pt-24 pb-8 px-4 md:px-8">
     <div className="max-w-6xl mx-auto"> {/* or max-w-7xl for wider pages */}
@@ -170,33 +141,16 @@ Theme-aware CSS variables (support light/dark mode):
 </div>
 ```
 
-**Button Styles** (use these patterns):
-```tsx
-// Primary action buttons
-className="px-6 py-3 bg-ft-primary hover:bg-ft-secondary text-white font-medium rounded
-           transition-all duration-200 transform hover:scale-105"
-
-// Secondary/gray buttons
-className="px-6 py-3 bg-gray-600 hover:bg-gray-700 text-white font-medium rounded
-           transition-all duration-200"
-
-// Delete/danger buttons
-className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded
-           transition-all duration-200"
-
-// Back to home link
-className="inline-flex items-center gap-2 px-4 py-2 bg-ft-primary hover:bg-ft-secondary
-           text-white font-medium rounded transition-all duration-200 transform hover:scale-105"
-```
+**Buttons**: use `Button` / `IconButton` from `components/ui/Button.tsx` with `variant` (`primary`, `accent`, `secondary`, `danger`, `ghost`, `success`, `outline`), `size` (`sm`, `md`, `lg`), `loading` and `icon`.
 
 **Card Styles**:
 ```tsx
 // Standard card
-className="rounded-lg shadow-md p-6"
+className="rounded-lg shadow-[0_1px_2px_var(--shadow)] p-6"
 style={{ backgroundColor: 'var(--bg-card)' }}
 
 // Card with header
-<div className="rounded-lg shadow-md overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+<div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
   <div className="px-6 py-4 border-b" style={{ borderColor: 'var(--border-color)' }}>
     <h3 className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>Title</h3>
   </div>
@@ -206,7 +160,7 @@ style={{ backgroundColor: 'var(--bg-card)' }}
 
 **Table Styles**:
 ```tsx
-<div className="rounded-lg shadow-md overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+<div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
   <div className="overflow-x-auto">
     <table className="w-full">
       <thead style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -226,18 +180,7 @@ style={{ backgroundColor: 'var(--bg-card)' }}
 </div>
 ```
 
-**Form Input Styles**:
-```tsx
-<input
-  className="w-full px-4 py-3 rounded border transition-all duration-200
-             focus:ring-2 focus:ring-ft-primary focus:outline-none"
-  style={{
-    backgroundColor: 'var(--input-bg)',
-    borderColor: 'var(--border-color)',
-    color: 'var(--text-primary)'
-  }}
-/>
-```
+**Form fields**: use `Input`, `Textarea` and `Select` from `components/ui/Input.tsx` (they handle label, error, helper text and the `.ds-field` style).
 
 **Loading States with Skeleton Screens**:
 ```tsx
@@ -245,7 +188,7 @@ import { Skeleton, TableRowSkeleton, FeedbackCardSkeleton, TeamCardSkeleton, Pla
 
 // Use skeleton screens for table loading
 {isLoading && (
-  <div className="rounded-lg shadow-md overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+  <div className="rounded-lg shadow-[0_1px_2px_var(--shadow)] overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
     <table className="w-full">
       <thead style={{ backgroundColor: 'var(--bg-secondary)' }}>
         <tr>
@@ -285,14 +228,14 @@ import { Skeleton, TableRowSkeleton, FeedbackCardSkeleton, TeamCardSkeleton, Pla
 - **Verified/Success**: green-600
 - **Error/Delete**: red-600
 - **Warning/Accent**: ft-accent (orange)
-- **Paid status**: var(--paid-bg) light blue/teal
+- **Paid status**: var(--paid-bg) light green
 - **Unpaid/Waitlist**: var(--unpaid-bg) light orange
 
 #### Best Practices
 1. **Always use theme-aware CSS variables** for backgrounds and text colors (not hardcoded colors)
 2. **Use Tailwind utilities** for spacing, sizing, and layout
 3. **Use inline styles with CSS variables** for theme-specific colors
-4. **Follow the button patterns** for consistency across all pages
+4. **Use the `components/ui` Button and field components** for consistency across all pages
 5. **Use Skeleton components** for loading states instead of spinners
 6. **Keep the layout structure** (min-h-screen, flex, flex-col, pt-24)
 7. **Make all tables responsive** with overflow-x-auto wrapper
@@ -302,8 +245,8 @@ Centralized in `lib/utils/`:
 - `db.ts` - PostgreSQL connection pool
 - `adminLogger.ts` - Admin action logging system
 - `verify_login.tsx` - 42 API integration for user verification
-- `allowed_times.tsx` - Time-based registration control logic
-- `player_limit.tsx` - Player capacity management (21 guaranteed spots)
+- `allowed_times.tsx` - Time-based registration control logic; windows come from the site config
+- `lib/config/defaults.ts` and `lib/config/server.ts` - Site config: game days, registration windows, player limits (default 21 guaranteed, 40 max), team sizes and ban durations, editable in admin settings. Read limits from here; `player_limit.tsx` and the constants in `types/user.ts` are deprecated
 
 ### Database Schema
 PostgreSQL database with tables:
@@ -317,7 +260,7 @@ PostgreSQL database with tables:
 - `admin_logs` - Admin action logging with full audit trail and performed_by_user_id
 
 **NextAuth.js Authentication Tables:**
-- `users` - Authenticated users with role-based access (id, name, email, is_admin, created_at, updated_at)
+- `users` - Authenticated users with role-based access (id, name, email, role, createdAt, updatedAt)
 - `accounts` - OAuth provider accounts linked to users (supports 42 Intra OAuth)
 - `sessions` - Active user sessions with expiration tracking
 - `verification_tokens` - Email verification tokens
@@ -336,11 +279,11 @@ PostgreSQL database with tables:
 - `feedback_votes.feedback_id` → `feedback_submissions.id` (links votes to feedback)
 
 ### Key Features
-- **Time-based Registration**: Only allowed Sunday/Wednesday 12 PM - 8 PM next day
+- **Time-based Registration**: Configurable windows; default opens Sunday/Wednesday 12 PM and closes 10 PM the next day (game day)
 - **Player Limit**: 21 guaranteed spots with waitlist system
 - **42 Intra Integration**: OAuth2 validation against 42 API
-- **Admin Panel**: User management with ban/unban via Replit auth (restricted to 'MahdyZ7')
-- **Team Management**: 3 teams of 7 players with drag-and-drop and star ratings
+- **Admin Panel**: User management with ban/unban for users with `role = 'admin'`
+- **Team Management**: 2 or 3 teams (default 3 of 7) with star ratings and auto-balance
 - **Real-time Updates**: React Query auto-syncing with background refetch
 - **Toast Notifications**: Consistent user feedback across all operations
 - **PDF Export**: Generate team sheets and player lists
@@ -383,8 +326,8 @@ npm run db:migrate:feedback
 This creates the `feedback_submissions` and `feedback_votes` tables with proper foreign key relationships to the `users` table.
 
 ### Authentication & Authorization
-- **NextAuth.js Integration**: Full OAuth2 authentication system supporting 42 Intra provider
-- **Role-Based Access Control**: Users table with `is_admin` flag for admin privileges
+- **NextAuth.js Integration**: Full OAuth2 authentication system with 42 Intra, Google and GitHub providers
+- **Role-Based Access Control**: `users.role` is `user`, `admin` or `service`; `session.user.isAdmin` is derived from it
 - **Admin Management**: Interactive CLI tool (`npm run admin:manage`) to promote/demote admins
 - **Session Management**: Secure session tracking with automatic expiration
 - **User Verification**: 42 intra API OAuth2 flow with automatic name resolution
@@ -397,7 +340,10 @@ This creates the `feedback_submissions` and `feedback_votes` tables with proper 
 - `SERVICE_ACCOUNT_USER_ID` - Service account user ID for automated tasks (generated by `npm run service:setup`)
 - `SERVICE_API_KEY` - Secure API key for cron jobs and automated operations (generated by `npm run service:setup`)
 - `UID` and `APP_SEC` - 42 API credentials for intra validation
-- `resetuser` - **DEPRECATED** Legacy secret for admin reset (use `SERVICE_API_KEY` instead)
+- `NEXTAUTH_URL` and `NEXTAUTH_SECRET` - NextAuth configuration
+- `FT_CLIENT_ID`/`FT_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `GITHUB_ID`/`GITHUB_SECRET` - OAuth sign-in providers
+- `CRON_SECRET` - Authorizes `/api/cron/reset-players`
+- `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL` - Waitlist notification emails (optional)
 
 ### Service Account System
 
@@ -433,16 +379,9 @@ The application uses a dedicated service account for automated tasks (cron jobs,
   - Users: 30s stale time with immediate invalidation on mutations
   - Admin data: 30s-1min cache with automatic invalidation
   - Static data: 5min cache (money, verification status)
-- **Registration Logic**: Time windows controlled by `lib/utils/allowed_times.tsx`
+- **Registration Logic**: Time windows controlled by `lib/utils/allowed_times.tsx` from the site config
 - **Ban Management**: Predefined reasons with auto-calculated durations in admin interface
 - **Toast System**: Centralized user feedback with auto-dismiss and manual close options
-
-### Performance Optimizations
-- **React Query Caching**: Eliminates unnecessary API calls through intelligent caching
-- **Background Sync**: Data stays fresh without user-initiated refreshes
-- **Request Deduplication**: Multiple components requesting same data share single request
-- **Optimistic Updates**: UI updates immediately while background sync ensures consistency
-- **Component-level Error Boundaries**: Prevent cascade failures
 
 ## Database Management
 
@@ -461,7 +400,7 @@ npm run admin:manage
 2. **Promote to admin** - Grant admin privileges to any user
 3. **Remove admin** - Revoke admin privileges from a user
 
-The tool directly modifies the `users.is_admin` field in the database. Use this to manage who has access to protected admin endpoints.
+The tool directly modifies the `users.role` field in the database. Use this to manage who has access to protected admin endpoints.
 
 ### Authentication Migration
 

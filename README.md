@@ -9,7 +9,7 @@ A football registration and match-organization webapp built with Next.js. Player
 ## Features
 
 ### User Features
-- **Time-Based Registration** - Register only during allowed time windows (Sunday/Wednesday 12 PM - 8 PM next day)
+- **Time-Based Registration** - Register only during allowed time windows (by default, Sunday/Wednesday 12 PM - 10 PM next day; configurable by admins)
 - **Confirmed Spots + Waitlist** - Players are either confirmed immediately or placed on a real waitlist with automatic promotion when slots open
 - **OAuth Authentication** - Secure login via 42 Intra, Google, or GitHub
 - **Team Selection** - Create teams, rate players, and save rating snapshots whenever auto-balance runs
@@ -577,7 +577,7 @@ Football-website/
 ├── __tests__/                # Test suite
 ├── .env.example              # Environment template
 ├── .github/workflows/        # CI/CD pipeline
-├── tailwind.config.ts        # Tailwind configuration
+├── tailwind.config.js        # Legacy config, not loaded by Tailwind v4 (theme is in styles/globals.css)
 ├── jest.config.js            # Jest configuration
 └── package.json              # Dependencies and scripts
 ```
@@ -816,6 +816,7 @@ If your database already exists, run the relevant migrations after pulling the l
 npm run db:migrate:auth
 npm run db:migrate:feedback
 npm run db:migrate:ban-status
+npm run db:migrate:registrant-ban
 npm run db:migrate:site-config
 npm run db:migrate:registration-features
 npm run db:migrate:legacy-user-links
