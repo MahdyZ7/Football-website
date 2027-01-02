@@ -569,6 +569,8 @@ export default function AdminSettings() {
       if (err instanceof ApiError && err.status === 409) {
         toast.error('Another admin modified settings. Refreshing...');
         window.location.reload();
+      } else if (err instanceof ApiError && err.status === 400) {
+        toast.error(err.message);
       } else {
         toast.error('Failed to save settings');
       }
