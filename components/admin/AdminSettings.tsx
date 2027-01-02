@@ -14,6 +14,7 @@ import {
   ApiError,
 } from '../../hooks/useQueries';
 import { SiteConfig, GameDayEntry, RegistrationWindowEntry, DAY_NAMES } from '../../lib/config/defaults';
+import { deepEqual } from '../../lib/utils/deepEqual';
 
 // ─── Announcement Templates ─────────────────────────────────────
 const ANNOUNCEMENT_TEMPLATES = [
@@ -39,25 +40,6 @@ const ANNOUNCEMENT_TEMPLATES = [
     message: '',
   },
 ];
-
-// ─── Deep equality check for change detection ────────────────────
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (a == null || b == null) return false;
-  if (typeof a !== typeof b) return false;
-  if (typeof a !== 'object') return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false;
-    return a.every((v, i) => deepEqual(v, b[i]));
-  }
-  const keysA = Object.keys(a as Record<string, unknown>);
-  const keysB = Object.keys(b as Record<string, unknown>);
-  if (keysA.length !== keysB.length) return false;
-  return keysA.every((k) =>
-    deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
-  );
-}
 
 // ─── Compute human-readable diff for confirmation dialog ─────────
 function describeDiff(
@@ -569,6 +551,8 @@ export default function AdminSettings() {
       if (err instanceof ApiError && err.status === 409) {
         toast.error('Another admin modified settings. Refreshing...');
         window.location.reload();
+      } else if (err instanceof ApiError && err.status === 400) {
+        toast.error(err.message);
       } else {
         toast.error('Failed to save settings');
       }

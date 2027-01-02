@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import pool from '../../../../lib/utils/db';
 import { auth } from '../../../../auth';
 import { logAdminAction } from '../../../../lib/utils/adminLogger';
+import { deepEqual } from '../../../../lib/utils/deepEqual';
 import { invalidateConfigCache } from '../../../../lib/config/server';
-import { DEFAULT_CONFIG, migrateConfig } from '../../../../lib/config/defaults';
+import { DEFAULT_CONFIG, migrateConfig, SiteConfig } from '../../../../lib/config/defaults';
+import { validateConfigChanges, validateConfigConsistency } from '../../../../lib/config/validate';
 
 async function getAuthenticatedAdmin(): Promise<{ userId: string; userName: string } | null> {
   const session = await auth();
@@ -82,16 +84,24 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Admin access required' }, { status: 401 });
   }
 
+  let body: { changes?: unknown; expectedVersion?: unknown } | null;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const problems = validateConfigChanges(body?.changes);
+  if (problems.length > 0) {
+    return NextResponse.json({ error: `Invalid settings: ${problems.join('; ')}` }, { status: 400 });
+  }
+  const changes = body?.changes as Record<string, unknown>;
+  const expectedVersion = body?.expectedVersion;
+
   let logDetails: string;
   let updated: { config: Record<string, unknown>; version: number };
   const client = await pool.connect();
   try {
-    const { changes, expectedVersion } = await req.json();
-
-    if (!changes || typeof changes !== 'object') {
-      return NextResponse.json({ error: 'Invalid changes payload' }, { status: 400 });
-    }
-
     await client.query('BEGIN');
 
     // Get current config with row lock
@@ -118,6 +128,20 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    // Deep merge changes into current config
+    const mergedConfig = deepMerge(currentConfig, changes);
+    // The settings page sends whole sections, so work out which settings really changed
+    const savedConfig = migrateConfig(currentConfig);
+    const newConfig = migrateConfig(mergedConfig);
+    const changedKeys = (Object.keys(changes) as Array<keyof SiteConfig>).filter(
+      (key) => !deepEqual(savedConfig[key], newConfig[key])
+    );
+    const conflicts = validateConfigConsistency(newConfig, changedKeys);
+    if (conflicts.length > 0) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: `Invalid settings: ${conflicts.join('; ')}` }, { status: 400 });
+    }
+
     // Auto-snapshot before applying changes
     await client.query(
       `INSERT INTO site_config_snapshots (name, description, config, config_version, is_auto, created_by_user_id)
@@ -139,8 +163,6 @@ export async function PATCH(req: NextRequest) {
       )
     `);
 
-    // Deep merge changes into current config
-    const mergedConfig = deepMerge(currentConfig, changes);
     const newVersion = currentVersion + 1;
 
     await client.query(
