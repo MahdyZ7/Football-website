@@ -35,6 +35,7 @@ describe('validateConfigChanges', () => {
     ['no settings', {}],
     ['an unknown setting', { maxPlayer: 40 }],
     ['an inherited property name', { toString: 'x' }],
+    ['a __proto__ key', JSON.parse('{"__proto__": {"maxPlayers": "x"}}')],
     ['a number as text', { maxPlayers: '40' }],
     ['a fraction', { maxPlayers: 20.5 }],
     ['null', { guaranteedSpots: null }],
@@ -126,9 +127,27 @@ describe('PATCH /api/admin/config', () => {
     expect(release).toHaveBeenCalled();
   });
 
-  it('allows unrelated changes when the saved settings already conflict', async () => {
+  // The settings page sends every setting in a section, not just the edited one
+  it('allows a new grace period when the saved player limits already conflict', async () => {
     useSavedConfig({ ...DEFAULT_CONFIG, guaranteedSpots: 50 });
-    expect((await save({ location: 'Pitch 3' })).status).toBe(200);
+    const limits = { guaranteedSpots: 50, maxPlayers: 40 };
+
+    expect((await save({ ...limits, gracePeriodMinutes: 20 })).status).toBe(200);
+    expect((await save({ ...limits, guaranteedSpots: 45, gracePeriodMinutes: 20 })).status).toBe(400);
+  });
+
+  it('allows force-closing registration when the saved schedule is mismatched', async () => {
+    const saved = { ...DEFAULT_CONFIG, registrationWindows: registrationWindows.slice(0, 1) };
+    useSavedConfig(saved);
+
+    const response = await save({
+      gameDays: saved.gameDays,
+      registrationWindows: saved.registrationWindows,
+      registrationForceClosed: true,
+      location: saved.location,
+      timezoneOffset: saved.timezoneOffset,
+    });
+    expect(response.status).toBe(200);
   });
 
   it('accepts a schedule change with matching entries', async () => {

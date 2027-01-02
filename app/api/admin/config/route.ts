@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import pool from '../../../../lib/utils/db';
 import { auth } from '../../../../auth';
 import { logAdminAction } from '../../../../lib/utils/adminLogger';
+import { deepEqual } from '../../../../lib/utils/deepEqual';
 import { invalidateConfigCache } from '../../../../lib/config/server';
-import { DEFAULT_CONFIG, migrateConfig } from '../../../../lib/config/defaults';
+import { DEFAULT_CONFIG, migrateConfig, SiteConfig } from '../../../../lib/config/defaults';
 import { validateConfigChanges, validateConfigConsistency } from '../../../../lib/config/validate';
 
 async function getAuthenticatedAdmin(): Promise<{ userId: string; userName: string } | null> {
@@ -129,7 +130,13 @@ export async function PATCH(req: NextRequest) {
 
     // Deep merge changes into current config
     const mergedConfig = deepMerge(currentConfig, changes);
-    const conflicts = validateConfigConsistency(migrateConfig(mergedConfig), Object.keys(changes));
+    // The settings page sends whole sections, so work out which settings really changed
+    const savedConfig = migrateConfig(currentConfig);
+    const newConfig = migrateConfig(mergedConfig);
+    const changedKeys = (Object.keys(changes) as Array<keyof SiteConfig>).filter(
+      (key) => !deepEqual(savedConfig[key], newConfig[key])
+    );
+    const conflicts = validateConfigConsistency(newConfig, changedKeys);
     if (conflicts.length > 0) {
       await client.query('ROLLBACK');
       return NextResponse.json({ error: `Invalid settings: ${conflicts.join('; ')}` }, { status: 400 });

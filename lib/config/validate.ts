@@ -108,7 +108,8 @@ export function validateConfigChanges(changes: unknown): string[] {
   if (Object.keys(changes).length === 0) return ['changes must include at least one setting'];
 
   const errors: string[] = [];
-  const simple: Record<string, unknown> = {};
+  // No prototype, so a "__proto__" key is kept and rejected like any unknown setting
+  const simple: Record<string, unknown> = Object.create(null);
   for (const [key, value] of Object.entries(changes)) {
     if (Object.hasOwn(OBJECTS, key)) {
       errors.push(...checkFields(value, OBJECTS[key], key));
@@ -129,7 +130,7 @@ export function validateConfigChanges(changes: unknown): string[] {
  * Checks settings that depend on each other, using the config as it would be saved.
  * Only looks at the ones being changed, so an old problem can't block unrelated updates.
  */
-export function validateConfigConsistency(config: SiteConfig, changedKeys: string[]): string[] {
+export function validateConfigConsistency(config: SiteConfig, changedKeys: Array<keyof SiteConfig>): string[] {
   const errors: string[] = [];
   const changed = (...keys: Array<keyof SiteConfig>) => keys.some((key) => changedKeys.includes(key));
 
