@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "TZ=UTC next dev --webpack",
-    "build": "TZ=UTC next build",
+    "build": "TZ=UTC next build --webpack",
     "start": "TZ=UTC next start",
     "lint": "eslint .",
     "test": "TZ=UTC NODE_ENV=test jest",
